@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+
+# Data: downloaded separately, never committed (see README "Data")
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Model weights and large outputs
+*.pt
+*.pth
+*.ckpt
+results/checkpoints/
+
+# Secrets and OS files
+.env
+.DS_Store
+Thumbs.db
