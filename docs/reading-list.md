@@ -1,6 +1,6 @@
 # Reading list
 
-Ordered by when it helps in the plan. "Must" = read before the interview; "Skim" = know what it says.
+Ordered by when it helps in the project. Detailed notes for every item: [paper-notes/](paper-notes/README.md).
 Paywalled papers: try the USM library login, or Google Scholar "All versions" for a free copy.
 
 ## 1. The dataset (Day 1–2) - Must
