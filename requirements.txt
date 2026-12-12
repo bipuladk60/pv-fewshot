@@ -1,0 +1,14 @@
+# Exact versions used for all reported results.
+# torch/torchvision CUDA 13.0 builds come from the PyTorch index:
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+numpy==2.5.4
+pandas==3.1.2
+pillow==13.0.0
+scikit-learn==1.10.0
+scikit-image==0.26.0
+matplotlib==3.11.2
+jupyterlab==4.6.7
+ipykernel==7.4.0
+pytest==9.2.0
