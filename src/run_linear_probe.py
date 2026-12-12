@@ -16,12 +16,15 @@ import pandas as pd
 from src.backbones import BACKBONES
 from src.evaluation import METRICS_DIR, iter_splits, summarize_runs
 from src.extract_features import load_embeddings
+from src.features_classic import FEATURE_DIR
 from src.run_baselines import fit_and_evaluate
 
 
 def main() -> None:
     rows = []
-    for name in BACKBONES:
+    names = list(BACKBONES) + [n for n in ("resnet18_pinorm", "resnet50_pinorm")
+                               if (FEATURE_DIR / f"{n}.npy").exists()]
+    for name in names:
         x = load_embeddings(name)
         for split_name, tab, tr, va, te in iter_splits():
             res = fit_and_evaluate(x, tab["defective"].to_numpy(), tr, va, te, "logreg")

@@ -112,3 +112,17 @@ def test_classifier_outputs_one_logit_per_image():
     x = prepare_batch(torch.zeros(3, 1, 300, 300, dtype=torch.uint8, device="cuda"))
     with torch.no_grad():
         assert model(x).shape == (3,)
+
+
+@cuda
+def test_per_image_norm_removes_brightness_and_contrast():
+    from src.torch_data import prepare_batch, to_device_uint8
+    rng = np.random.default_rng(0)
+    base = rng.integers(60, 120, size=(300, 300)).astype(np.float64)
+    darker = base
+    brighter = base * 1.5 + 20  # same pattern, brighter and more contrast
+    imgs = np.stack([darker, brighter]).astype(np.uint8)
+    x = prepare_batch(to_device_uint8(imgs), per_image_norm=True)
+    assert torch.allclose(x[0], x[1], atol=0.03)  # identical after normalisation (up to uint8 rounding)
+    y = prepare_batch(to_device_uint8(imgs), per_image_norm=False)
+    assert not torch.allclose(y[0], y[1], atol=0.03)  # but not without it

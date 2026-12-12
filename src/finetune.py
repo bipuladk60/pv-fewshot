@@ -62,19 +62,21 @@ def set_seed(seed: int) -> torch.Generator:
 
 
 @torch.no_grad()
-def predict(model: nn.Module, x_uint8: torch.Tensor, idx: np.ndarray, batch_size: int = 128) -> np.ndarray:
+def predict(model: nn.Module, x_uint8: torch.Tensor, idx: np.ndarray, batch_size: int = 128,
+            per_image_norm: bool = False) -> np.ndarray:
     """Sigmoid probabilities for the images at positions `idx`."""
     model.eval()
     out = []
     for i in range(0, len(idx), batch_size):
-        batch = prepare_batch(x_uint8[idx[i:i + batch_size]], augment=False)
+        batch = prepare_batch(x_uint8[idx[i:i + batch_size]], augment=False, per_image_norm=per_image_norm)
         with torch.autocast("cuda", dtype=torch.bfloat16):
             out.append(torch.sigmoid(model(batch).float()).cpu())
     return torch.cat(out).numpy()
 
 
 def train_model(x_uint8, y, tr, va, backbone="resnet18", epochs=15, batch_size=32,
-                lr_body=1e-4, lr_head=1e-3, weight_decay=1e-4, seed=0, verbose=True):
+                lr_body=1e-4, lr_head=1e-3, weight_decay=1e-4, seed=0, verbose=True,
+                per_image_norm=False):
     """Train on positions `tr`; return (best model on val AUC, history list)."""
     g = set_seed(seed)
     model = Classifier(backbone).cuda()
@@ -95,7 +97,7 @@ def train_model(x_uint8, y, tr, va, backbone="resnet18", epochs=15, batch_size=3
         total = 0.0
         for i in range(0, len(order), batch_size):
             b = order[i:i + batch_size]
-            batch = prepare_batch(x_uint8[b], augment=True, generator=g)
+            batch = prepare_batch(x_uint8[b], augment=True, generator=g, per_image_norm=per_image_norm)
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 logits = model(batch).float()
             loss = loss_fn(logits, y_t[b])
@@ -104,7 +106,7 @@ def train_model(x_uint8, y, tr, va, backbone="resnet18", epochs=15, batch_size=3
             opt.step()
             sched.step()
             total += loss.item() * len(b)
-        val_auc = roc_auc_score(y[va], predict(model, x_uint8, va))
+        val_auc = roc_auc_score(y[va], predict(model, x_uint8, va, per_image_norm=per_image_norm))
         history.append({"epoch": epoch + 1, "train_loss": total / len(tr), "val_roc_auc": val_auc})
         if verbose:
             print(f"    epoch {epoch + 1:2d}  train loss {total / len(tr):.4f}  val AUC {val_auc:.4f}")
@@ -119,8 +121,10 @@ def main() -> None:
     ap.add_argument("--backbone", default="resnet18")
     ap.add_argument("--epochs", type=int, default=15)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--per-image-norm", action="store_true", help="remove overall brightness/contrast")
     args = ap.parse_args()
 
+    suffix = "_pinorm" if args.per_image_norm else ""
     table = load_split("block")
     x = to_device_uint8(load_images(table["path"]))
     rows, histories, preds = [], [], []
@@ -128,12 +132,14 @@ def main() -> None:
         y = tab["defective"].to_numpy()
         t0 = time.time()
         print(f"{split_name}: train {len(tr)}, val {len(va)}, test {len(te)}")
-        model, hist = train_model(x, y, tr, va, backbone=args.backbone, epochs=args.epochs, seed=args.seed)
-        p_val, p_te = predict(model, x, va), predict(model, x, te)
+        model, hist = train_model(x, y, tr, va, backbone=args.backbone, epochs=args.epochs, seed=args.seed,
+                                  per_image_norm=args.per_image_norm)
+        p_val = predict(model, x, va, per_image_norm=args.per_image_norm)
+        p_te = predict(model, x, te, per_image_norm=args.per_image_norm)
         thr = pick_threshold(y[va], p_val)
         res = compute_metrics(y[te], p_te, thr)
         best = max(hist, key=lambda h: h["val_roc_auc"])
-        rows.append({"split": split_name, "model": f"finetune_{args.backbone}",
+        rows.append({"split": split_name, "model": f"finetune_{args.backbone}{suffix}",
                      "best_epoch": best["epoch"], "val_roc_auc": best["val_roc_auc"],
                      "seconds": round(time.time() - t0, 1), **res})
         histories += [{"split": split_name, **h} for h in hist]
@@ -146,7 +152,7 @@ def main() -> None:
         del model
         torch.cuda.empty_cache()
 
-    tag = f"finetune_{args.backbone}_seed{args.seed}"
+    tag = f"finetune_{args.backbone}{suffix}_seed{args.seed}"
     METRICS_DIR.mkdir(parents=True, exist_ok=True)
     PRED_DIR.mkdir(parents=True, exist_ok=True)
     runs = pd.DataFrame(rows)
