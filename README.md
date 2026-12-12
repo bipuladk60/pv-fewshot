@@ -167,6 +167,23 @@ What this shows:
 - **Median prototypes** instead of means: no gain (−0.002 to −0.007). The support sets apparently contain no strong outliers.
 - **MAP logistic regression strength:** λ = 1 (fixed in advance) is almost identical to the base classifier alone; λ = 0.1 lets the new labels matter a little. λ was not tuned on test results; both are reported.
 
+### 6. Words as a prior: CLIP class names (`src/name_prior.py`)
+
+CLIP places images and sentences in the same space, so a sentence such as "an electroluminescence image of a cracked solar cell" gives a guess of where defective cells lie before any image is labelled. This is the simplest form of the class-name prior in PMCE (arXiv 2601.14111, with Prof. Hu). Five prompts per class were fixed before running and averaged. Setting: all cells, same folds and support sets as section 2 (`results/metrics/name_prior_summary.csv`, `name_prior_significance.csv`).
+
+| CLIP ViT-B/16, ROC AUC | K = 0 | K = 1 | K = 2 | K = 5 | K = 10 | K = 20 |
+|---|---|---|---|---|---|---|
+| Zero-shot: text only, no labels | 0.704 | | | | | |
+| Prototypes, K labels only | | 0.609 | 0.648 | 0.705 | 0.744 | 0.776 |
+| **MAP prototypes, text as prior** | | **0.668** | **0.686** | 0.723 | 0.753 | 0.780 |
+| Prototypes + text score | | 0.625 | 0.666 | 0.723 | 0.760 | 0.787 |
+| (reference) "darker = defective", no labels | 0.753 | | | | | |
+
+- **The text prior helps when labels are scarce**: +0.058 at K = 1 and +0.038 at K = 2 over plain prototypes, better in 5 of 5 folds (bootstrap CI excludes 0). As with the cell-type prior, the gain shrinks as K grows (+0.004 at K = 20).
+- **CLIP with no labels at all (0.704) beats prototypes until about K = 5.** It works better on mono cells (0.84) than on poly cells (0.72).
+- **But it is fragile and not better than a simple rule.** Each of the 25 single prompt pairs scores below the 5-prompt average (median 0.62); one pair scores 0.43, *worse than chance*. The label-free rule "darker cell = defective" averages 0.753. That is higher than zero-shot CLIP, though not significantly (−0.049, 95% CI −0.143 to +0.030; CLIP wins in 3 of 5 folds). The CLIP score is only weakly related to darkness (Spearman 0.21), so it uses other cues. The darkness reference was added after seeing the zero-shot result, as a sanity check.
+- Takeaway: language gives a useful prior even for an unusual image type like EL, but the words have to be chosen without looking at test results. A dataset with named defect types (PVEL-AD) is the natural next test.
+
 ## Limitations
 
 - **Module boundaries are inferred.** ELPV has no module IDs; blocks of 60 cells in file order are an approximation (they reproduce the 18 mono + 26 poly module count, but a block may still cut across two modules).
@@ -195,7 +212,7 @@ What this shows:
 3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
    $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
-   $PY -m pytest                                  # 57 tests
+   $PY -m pytest                                  # 60 tests
    $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
    $PY -m src.extract_features                    # frozen CNN features (< 1 min)
    $PY -m src.run_linear_probe                    # linear probe
@@ -208,6 +225,7 @@ What this shows:
    $PY -m src.ssl_pretrain --epochs 100           # SimCLR per fold, ~10 min per fold
    $PY -m src.cross_type --features imagenet basetrained ssl dinov2_vitb14 clip_vitb16
    $PY -m src.cross_type_stats                    # bootstrap significance tests
+   $PY -m src.name_prior                          # CLIP class-name prior (minutes)
    $PY -m src.analysis                            # tables and figures in results/
    ```
 

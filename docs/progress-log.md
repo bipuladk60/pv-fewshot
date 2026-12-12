@@ -55,3 +55,10 @@ Dates are real (US Central time). Code changes are in the git history and pull r
   - The **triplet head no longer helps on CLIP**: no significant change for mono → poly, and significantly worse for poly → mono at K ≥ 2. The earlier claim "the triplet head helps on CLIP" was an artefact of the bug and has been removed from the README. It still helps on DINOv2 poly → mono.
   - MAP logistic regression on CLIP now gives a small significant gain for mono → poly at K ≥ 5, the same pattern as DINOv2.
 - Lesson: read library warnings, and re-check every conclusion that depends on a fixed component.
+
+## 2026-12-12 (evening): words as a prior (CLIP class names)
+
+- Tested the simplest form of the class-name prior from PMCE (2026, with Prof. Hu): CLIP text embeddings of five fixed prompts per class, used (a) alone with zero labels, (b) as the MAP prior for prototypes, and (c) as an extra score.
+- **Text as a MAP prior helps at K = 1–2** (+0.058 / +0.038 AUC, 5 of 5 folds), and the gain fades with more labels, like the cell-type prior.
+- **Zero-shot CLIP reaches 0.704 AUC with no labels**, better than prototypes up to about K = 5.
+- **Kept the warning signs:** single prompts vary from 0.43 (worse than chance) to 0.69, so wording matters a lot. The label-free "darker = defective" rule (0.753) is at least as good as zero-shot CLIP (difference not significant). This reference was added after seeing the zero-shot number, and the log says so.
