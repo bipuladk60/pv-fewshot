@@ -62,3 +62,8 @@ Dates are real (US Central time). Code changes are in the git history and pull r
 - **Text as a MAP prior helps at K = 1–2** (+0.058 / +0.038 AUC, 5 of 5 folds), and the gain fades with more labels, like the cell-type prior.
 - **Zero-shot CLIP reaches 0.704 AUC with no labels**, better than prototypes up to about K = 5.
 - **Kept the warning signs:** single prompts vary from 0.43 (worse than chance) to 0.69, so wording matters a lot. The label-free "darker = defective" rule (0.753) is at least as good as zero-shot CLIP (difference not significant). This reference was added after seeing the zero-shot number, and the log says so.
+
+## 2026-12-12 (evening): interactive demo
+
+- Built a one-file web page that reruns the new-cell-type experiment in the browser: choose fold, direction and K, draw labelled cells, and watch base-only, prototype and MAP-prototype AUC and the ranked test cells. Not a recording: the JavaScript repeats the same steps on the real DINOv2 features (8-bit storage changes AUC by at most 0.0003).
+- Opens on fold 2 (the fold closest to the average), not the easiest fold, and shows the 100-draw averages beside each single draw.
