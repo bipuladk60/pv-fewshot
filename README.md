@@ -48,6 +48,10 @@ ELPV has no module IDs, but files are stored module by module: the cell type cha
 | Few-shot, fine-tuned | same support sets, ResNet-18 fine-tuned 60 steps on them, 10 episodes per fold | `src/fewshot_finetune.py` |
 | "Brightness removed" variant | every image rescaled to the same mean and contrast before the network, so "darker = defective" cannot be used | `src/torch_data.py` (`--per-image-norm`) |
 | Grad-CAM | heatmap of which image regions drove the fine-tuned model's score | `src/gradcam.py` |
+| Foundation backbones | frozen DINOv2 ViT-S/14 and ViT-B/14 (self-supervised, 142M images) and CLIP ViT-B/16, loaded as weights only via `timm` / `open_clip` | `src/backbones.py` |
+| Self-supervised pretraining | SimCLR on the unlabelled training images of each fold (never the test fold), starting from ImageNet ResNet-18 | `src/ssl_pretrain.py` |
+| New-cell-type transfer | learn on one cell type with all labels, adapt to the other with K labels; MAP prototypes, distribution calibration, MAP logistic regression, median prototypes, triplet head | `src/cross_type.py` |
+| Significance tests | two-level bootstrap over folds and paired episodes | `src/stats.py`, `src/cross_type_stats.py` |
 
 Few-shot support sets are drawn from the train + validation folds; the whole test fold is the query set. All methods see the same draws (seeded by fold and K), so they are compared on identical episodes.
 
@@ -114,6 +118,54 @@ The model treats 1/3 cells like functional cells (as intended) but misses most 2
 
 **What the model looks at.** On correctly found defects, Grad-CAM focuses on cracks and dark inactive areas (`results/figures/gradcam_true_positives.png`). Missed defects are mostly faint or small (4 of the 6 shown have probability 2/3) and get nearly blank heatmaps (`results/figures/gradcam_missed_defects.png`).
 
+### 4. Stronger pretrained features (all labels)
+
+Linear probe (frozen features + logistic regression), block split, mean ± std over 5 folds (`results/metrics/linear_probe_summary.csv`):
+
+| Features | ROC AUC, block split | Random split |
+|---|---|---|
+| ImageNet ResNet-18 | 0.818 ± 0.097 | 0.923 |
+| SimCLR on our EL images (from ImageNet ResNet-18) | 0.789 ± 0.099 | – |
+| CLIP ViT-B/16 | 0.878 ± 0.066 | 0.954 |
+| DINOv2 ViT-S/14 | 0.870 ± 0.082 | 0.936 |
+| **DINOv2 ViT-B/14** | **0.888 ± 0.058** | 0.947 |
+| (for reference) fine-tuned ResNet-18 | 0.850 ± 0.099 | 0.943 |
+
+- **Frozen DINOv2 with a linear classifier beats the fully fine-tuned ResNet-18**, and varies less between folds.
+- **Self-supervised pretraining on our own ~2,000 images did not help** (0.789, below plain ImageNet features). Too few images for SimCLR; DINOv2 learned the same way from 142 million.
+- In few-shot episodes DINOv2 + logistic regression reaches 0.801 (K = 20) and 0.844 (K = 50), clearly above brightness (0.753), but **with K ≤ 5 brightness still wins** (`results/metrics/fewshot_table.csv`).
+
+### 5. A new cell type with few labels (the few-shot setting of the Waseda papers)
+
+One cell type is the "base" (all training labels); the other is "new" (only K labelled cells per class). Both directions, 5 folds, 100 paired episodes per fold and K (`results/metrics/cross_type_summary.csv`; significance in `cross_type_significance.csv`).
+
+![New cell type](results/figures/cross_type_dinov2.png)
+
+ROC AUC on the new type, DINOv2 ViT-B features:
+
+| Method | poly → mono, K=1 | K=5 | K=20 | mono → poly, K=1 | K=5 | K=20 |
+|---|---|---|---|---|---|---|
+| Brightness only (K new labels) | 0.637 | 0.714 | 0.745 | 0.626 | 0.728 | 0.758 |
+| Prototypes, K new labels only | 0.676 | 0.800 | 0.847 | 0.615 | 0.706 | 0.774 |
+| MAP prototypes (prior = base-type class means) | 0.812 | 0.829 | 0.851 | 0.737 | 0.764 | 0.793 |
+| Base-type classifier, **0 new labels** | 0.905 | 0.905 | 0.905 | 0.820 | 0.820 | 0.820 |
+| MAP logistic regression, λ = 1 (setting fixed in advance) | 0.905 | 0.905 | 0.905 | 0.822 | 0.822 | 0.822 |
+| MAP logistic regression, λ = 0.1 (sensitivity check) | 0.901 | 0.903 | 0.906 | 0.823 | 0.833 | 0.838 |
+
+What this shows:
+- **Borrowing from the known cell type (the MAP idea) helps a lot when labels are scarce.** MAP prototypes beat plain prototypes by up to +0.14 (DINOv2, poly → mono, K = 1). The same holds on ResNet-18 features fine-tuned on the base type (+0.12 at K = 1, all 5 folds; bootstrap 95% CI excludes 0). As MAP theory predicts, the gain shrinks as K grows.
+- **With strong features, the classifier learned on the other cell type, with zero new labels, beats every few-shot method that only uses the new labels** (+0.21 to +0.23 AUC over prototypes at K = 1, significant in both directions) and the brightness rule (+0.19 to +0.27 at K = 1).
+- **A few new labels then add only a little**: MAP logistic regression (λ = 0.1) improves the transferred classifier by +0.009 to +0.018 for mono → poly (K = 2–20, significant), and not at all for poly → mono.
+- The result depends on the features: with ImageNet ResNet-18 the transferred classifier is weak (0.62–0.68), and the MAP prior helps only through prototypes.
+
+**Ideas that did not help, or helped only sometimes** (reported because negative results matter):
+- **Triplet-loss projection head** (Hu's IET CV 2022 idea, trained on the base type): **it depends on the features.**
+  - On ResNet-18 features (ImageNet, base-trained, SimCLR) it is *worse* than plain prototypes; on base-trained features significantly so at every K in both directions (−0.04 to −0.19).
+  - On strong features it *helps*: DINOv2 poly → mono +0.11 at K = 1–2 (5 of 5 folds), CLIP +0.05 to +0.09 at K = 1–2 in both directions (significant). DINOv2 mono → poly shows no significant change.
+  - It still stays below simply transferring the base-type classifier (DINOv2: −0.12 at K = 1 for poly → mono, −0.10 to −0.21 for mono → poly). It fits the base type too closely and does not transfer.
+- **Median prototypes** instead of means: no gain (−0.002 to −0.007). The support sets apparently contain no strong outliers.
+- **MAP logistic regression strength:** λ = 1 (fixed in advance) is almost identical to the base classifier alone; λ = 0.1 lets the new labels matter a little. λ was not tuned on test results; both are reported.
+
 ## Limitations
 
 - **Module boundaries are inferred.** ELPV has no module IDs; blocks of 60 cells in file order are an approximation (they reproduce the 18 mono + 26 poly module count, but a block may still cut across two modules).
@@ -122,8 +174,9 @@ The model treats 1/3 cells like functional cells (as intended) but misses most 2
 - **No hyperparameter search for the CNN.** Fine-tuning settings were fixed in advance and not tuned per fold; better settings may exist.
 - **Few-shot fine-tuning used 10 episodes per fold** (frozen methods used 200), so its curve is noisier, and it was not run for K = 1, 2.
 - **Few-shot support sets come from the same dataset** (same labs, cameras, and module types); this is not a test on a new factory or camera.
-- **The brightness-removed variant** was run for full fine-tuning only. The matching linear-probe and few-shot runs were stopped (the machine ran out of memory) and are not reported.
-- **Self-supervised backbones (e.g. DINOv2) were not tested.**
+- **The brightness-removed variant** was run for full fine-tuning and the linear probe (ResNet-18: 0.812 vs 0.818 with brightness), but not for the few-shot experiments.
+- **The new-cell-type setting has only two types** (mono, poly), so "base" is one class pair, not many classes as in benchmark few-shot learning. A dataset with many defect types (PVEL-AD, access requested) is needed for that.
+- **Self-supervised pretraining used only ~2,000 images** and one recipe (SimCLR, 100 epochs); a longer or different recipe might do better.
 
 ## How to run
 
@@ -141,7 +194,7 @@ The model treats 1/3 cells like functional cells (as intended) but misses most 2
 3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
    $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
-   $PY -m pytest                                  # 44 tests
+   $PY -m pytest                                  # 56 tests
    $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
    $PY -m src.extract_features                    # frozen CNN features (< 1 min)
    $PY -m src.run_linear_probe                    # linear probe
@@ -150,6 +203,10 @@ The model treats 1/3 cells like functional cells (as intended) but misses most 2
    $PY -m src.fewshot                             # frozen few-shot (about 1 hour, CPU)
    $PY -m src.fewshot_finetune                    # few-shot fine-tuning (GPU)
    $PY -m src.gradcam                             # Grad-CAM figures
+   $PY -m src.extract_features --backbones dinov2_vits14 dinov2_vitb14 clip_vitb16   # downloads weights
+   $PY -m src.ssl_pretrain --epochs 100           # SimCLR per fold, ~10 min per fold
+   $PY -m src.cross_type --features imagenet basetrained ssl dinov2_vitb14 clip_vitb16
+   $PY -m src.cross_type_stats                    # bootstrap significance tests
    $PY -m src.analysis                            # tables and figures in results/
    ```
 

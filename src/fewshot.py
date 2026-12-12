@@ -36,7 +36,7 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, balanced_accuracy_score, f1_score, roc_auc_score
 
-from src.backbones import BACKBONES
+from src.backbones import BACKBONES, MODERN_BACKBONES
 from src.data import load_split
 from src.evaluation import METRICS_DIR, iter_splits
 from src.extract_features import load_embeddings
@@ -92,8 +92,11 @@ def standardize_with_pool(x, pool_idx):
     return (x - mu) / sd
 
 
-def run_feature_set(name: str, x: np.ndarray, methods, rows: list, n_episodes: int, k_values) -> None:
+def run_feature_set(name: str, x_or_fn, methods, rows: list, n_episodes: int, k_values) -> None:
+    """x_or_fn: one feature matrix for all folds, or a function fold -> matrix (per-fold features
+    such as self-supervised pretraining that excluded that fold's images)."""
     for split_name, tab, tr, va, te in iter_splits(include_random=False):
+        x = x_or_fn(int(split_name[-1])) if callable(x_or_fn) else x_or_fn
         y = tab["defective"].to_numpy()
         pool = np.concatenate([tr, va])  # all non-test cells may be drawn as support
         y_pool = y[pool]
@@ -140,6 +143,13 @@ def feature_sets():
     # Controls for the brightness shortcut: how far do 1 or 5 intensity numbers get with K labels?
     yield "brightness", np.load(FEATURE_DIR / "brightness.npy"), ["logreg_std"]
     yield "intensity_stats", np.load(FEATURE_DIR / "intensity_stats.npy"), ["logreg_std"]
+    # Self-supervised pretraining on EL images (src/ssl_pretrain.py): one encoder per fold.
+    if all((FEATURE_DIR / f"ssl_fold{f}.npy").exists() for f in range(5)):
+        yield "ssl_resnet18", (lambda f: np.load(FEATURE_DIR / f"ssl_fold{f}.npy")), ["proto", "proto_cl2n", "logreg"]
+    # Modern foundation models (src/backbones.MODERN_BACKBONES), if extracted.
+    for name in MODERN_BACKBONES:
+        if (FEATURE_DIR / f"{name}.npy").exists():
+            yield name, load_embeddings(name), ["proto", "proto_cl2n", "logreg"]
     # Brightness removed before the network (src/torch_data.normalize_per_image).
     for name in ("resnet18_pinorm", "resnet50_pinorm"):
         if (FEATURE_DIR / f"{name}.npy").exists():

@@ -1,0 +1,46 @@
+# Progress log
+
+A dated record of how this project developed: what was tried, what changed, and why.
+Dates are real (US Central time). Code changes are in the git history and pull requests; this log records the reasoning.
+
+## 2026-12-10: choosing a project
+
+- Goal: a small but complete neural-network project, finished by 2026-12-21, with honest evaluation, a baseline, and documented failures.
+- Looked at six candidate projects linked to the research at Waseda IPS (Prof. Jinglu Hu's lab and related labs). Wind-power forecasting looked safest at first.
+- Reading the lab's publication list showed that Prof. Hu's own recent line of work (as last author) is **few-shot image classification**: MAP-based feature hallucination (KBS 2021), triplet-network feature spaces (ICPR 2022, IET CV 2022), contribution-aware MAP (PRCV 2026). The wind and power-quality papers were collaborations.
+- Decision: **few-shot classification of defective solar cells** in electroluminescence (EL) images. It connects the lab's method focus to an energy application, and it also fits computer-vision / data-engineering programmes.
+
+## 2026-12-11: setup, honest split, baselines, first models
+
+- **Environment.** Windows Smart App Control blocked scikit-learn's compiled files. Kept the security setting on and moved Python to WSL2 Ubuntu 24.04 with a pinned GPU PyTorch build.
+- **Data.** ELPV (2,624 cells, 44 modules), pinned to a fixed commit. Exploration showed that defective cells are darker on average and that the defect rate changes a lot along the file order.
+- **Leakage problem found.** ELPV has no module IDs, but cells of one module look alike. A random cell-level split would put cells of the same module in train and test. Built a **module-level block split** (44 blocks, matching the 44 modules the dataset authors report) with 5-fold cross-validation. The first version had unbalanced folds; a test caught it, and the split was redone with stratified group folds. (PR #1)
+- **Reading.** Detailed notes on every paper in the reading list, with a simple example for each idea. (PR #2)
+- **Baselines.** Brightness, intensity statistics, LBP texture and HOG edges with logistic regression / SVM. Surprise: **brightness alone reaches 0.753 ROC AUC** on the honest split. (PR #3)
+- **Neural models.** ImageNet ResNet features (0.818), full fine-tuning with 3 seeds (0.850), few-shot episodes, Grad-CAM. (PR #4)
+- **Findings that changed the plan:**
+  - The leaky random split inflates every method by +0.03 to +0.13 AUC.
+  - With 1–10 labels per class, brightness beats every neural few-shot method.
+  - Fold 0 is hard because of one module with a different cell design (no busbars). Grad-CAM shows that the model reacts to its edge contacts. Domain shift.
+  - The model misses most cells the expert marked "probably defective" (p = 2/3).
+- README written with only measured numbers. (PR #5)
+
+## 2026-12-12: from benchmark to research question
+
+- **Self-critique.** The first version is a solid benchmark, but it is not few-shot learning in the lab's sense. The lab's methods learn many "base" classes and then a **new** class from a few examples; ELPV only has defective vs functional.
+- **Redesign:**
+  - **New-cell-type setting:** base = one cell type (mono) with all labels, novel = the other type (poly) with only K labels, and the reverse.
+  - Test the lab's ideas on it: MAP prior from the base type, a triplet-loss feature space, and robust (median) prototypes.
+  - Self-supervised pretraining on EL images, to replace ImageNet features.
+  - Hierarchical bootstrap tests, so that "A beats B" is checked against fold and episode luck.
+- **Better data.** Requested access to **PVEL-AD** (36,543 EL images, 12 defect types, some with fewer than 10 examples). Its rare defect types are a natural few-shot problem. A signed request form was sent from the university email; waiting for approval.
+
+## 2026-12-12 (later): results of the redesign
+
+- **New-cell-type experiment** run in both directions on 5 folds with paired episodes and bootstrap significance tests.
+- **MAP prior works** (the lab's core idea): borrowing class means from the known cell type raises AUC by up to +0.12 to +0.14 at K = 1, and the gain shrinks as K grows, as theory predicts.
+- **Foundation models change the picture.** DINOv2 and CLIP were added after explicit approval (weights loaded via timm/open_clip, no downloaded code executed). Frozen DINOv2 ViT-B + a linear classifier (0.888) beats the fine-tuned ResNet-18 (0.850). With these features, a classifier trained on the *other* cell type with zero new labels (0.905 / 0.820) beats every method that learns only from K new labels.
+- **New method added after seeing that result:** MAP logistic regression with the transferred classifier as the prior. It adds a small, significant gain for mono → poly only.
+- **Negative and mixed results kept:** the triplet head hurts on ResNet-18 features but helps on CLIP and on DINOv2 (poly → mono) at K = 1–2. An early summary said it hurt everywhere; checking the full table caught the mistake before it was published. Median prototypes do not help. SimCLR on ~2,000 own images is worse than ImageNet features.
+- **Note on order:** MAP logistic regression was designed after the DINOv2 base-only result was seen. Its prior strength was fixed beforehand (λ = 1) with a 10x sensitivity check on each side, and all three settings are reported.
+
