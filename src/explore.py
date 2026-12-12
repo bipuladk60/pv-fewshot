@@ -8,10 +8,8 @@ What this script does:
      module-order pattern we will rely on for the block split.
 
 Run (from the project root, inside WSL):
-  ~/venvs/pv-fewshot/bin/python src/explore.py
+  ~/venvs/pv-fewshot/bin/python -m src.explore
 """
-
-from pathlib import Path
 
 import matplotlib
 
@@ -21,32 +19,12 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]  # project root (one level above src/)
-DATA_DIR = ROOT / "data/raw/elpv-dataset/src/elpv_dataset/data"
+from src.data import DATA_DIR, ROOT, load_labels
+
 FIG_DIR = ROOT / "results/figures"
 METRICS_DIR = ROOT / "results/metrics"
 
 SEED = 0  # fixed so the example grid is the same every run
-
-
-def load_labels() -> pd.DataFrame:
-    """Read labels.csv into a table with one row per image."""
-    # The file has no header and columns separated by runs of spaces,
-    # e.g. "images/cell0001.png  1.0   mono". sep=r"\s+" means "one or more spaces".
-    df = pd.read_csv(
-        DATA_DIR / "labels.csv",
-        sep=r"\s+",
-        header=None,
-        names=["path", "proba", "type"],
-    )
-    # Position in file order (0, 1, 2, ...). Cells seem to be stored module by module,
-    # so this index is what the block split will use later.
-    df["index"] = np.arange(len(df))
-    # Round 0.3333... to 0.33 so the four levels print neatly.
-    df["proba"] = df["proba"].round(2)
-    # Binary target used in the project: defective if probability >= 0.5.
-    df["defective"] = (df["proba"] >= 0.5).astype(int)
-    return df
 
 
 def check_images(df: pd.DataFrame) -> pd.DataFrame:
