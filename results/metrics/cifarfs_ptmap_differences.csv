@@ -1,0 +1,11 @@
+setting,shot,a,b,mean_diff,ci95,a_better_frac,b_better_frac
+balanced,1,pt_ncm,ncm,-0.741,0.086,0.368,0.504
+balanced,1,pt_ncm,cl2n_ncm,0.88,0.088,0.507,0.371
+balanced,1,pt_map,pt_ncm,13.124,0.172,0.932,0.054
+balanced,5,pt_ncm,ncm,0.173,0.053,0.416,0.36
+balanced,5,pt_ncm,cl2n_ncm,0.984,0.059,0.533,0.277
+balanced,5,pt_map,pt_ncm,3.662,0.078,0.789,0.122
+imbalanced,1,pt_map,pt_ncm,-5.475,0.256,0.326,0.634
+imbalanced,1,pt_map_oracle_counts,pt_map,20.864,0.229,0.978,0.015
+imbalanced,5,pt_map,pt_ncm,-14.725,0.2,0.046,0.934
+imbalanced,5,pt_map_oracle_counts,pt_map,20.127,0.201,0.993,0.004

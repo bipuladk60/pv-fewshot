@@ -186,6 +186,33 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
 - **But it is fragile and not better than a simple rule.** Each of the 25 single prompt pairs scores below the 5-prompt average (median 0.62); one pair scores 0.43, *worse than chance*. The label-free rule "darker cell = defective" averages 0.753. That is higher than zero-shot CLIP, though not significantly (−0.049, 95% CI −0.143 to +0.030; CLIP wins in 3 of 5 folds). The CLIP score is only weakly related to darkness (Spearman 0.21), so it uses other cues. The darkness reference was added after seeing the zero-shot result, as a sanity check.
 - Takeaway: language gives a useful prior even for an unusual image type like EL, but the words have to be chosen without looking at test results. A dataset with named defect types (PVEL-AD) is the natural next test.
 
+### 7. Reproducing a lab method on a standard benchmark (PT+MAP on CIFAR-FS)
+
+To check that our implementation of the lab's ideas is correct, we reproduced **PT+MAP** (Hu, Gripon & Pateux, ICANN 2021) on **CIFAR-FS**, a standard few-shot benchmark: 100 CIFAR classes split 64 / 16 / 20 into base, validation and test classes (Bertinetto et al., 2019). `src/ptmap.py` follows the official code (github.com/yhu01/PT-MAP) step by step, with its hyperparameters (β = 0.5, λ = 10, α = 0.2, 20 steps).
+
+- **Backbone (smaller than the paper's):** ResNet-12 trained by us for 200 epochs on the 64 base classes, with cross-entropy plus rotation prediction (`src/cifarfs_train.py`, about 1 hour). The checkpoint was chosen on the 16 validation classes only; test classes were never used before the final run.
+- **Protocol:** 5-way episodes, 15 queries per class, 10,000 episodes per setting, mean accuracy ± 95% interval. All methods are scored on the same episodes (`results/metrics/cifarfs_ptmap_summary.csv`, `cifarfs_ptmap_differences.csv`).
+
+| 5-way accuracy (%) | 1-shot | 5-shot |
+|---|---|---|
+| Nearest class mean | 70.09 ± 0.22 | 83.71 ± 0.16 |
+| SimpleShot CL2N + nearest mean | 68.47 ± 0.22 | 82.90 ± 0.16 |
+| Power transform (PT) + nearest mean | 69.35 ± 0.22 | 83.88 ± 0.16 |
+| **PT+MAP, our implementation and backbone** | **82.47 ± 0.25** | **87.54 ± 0.16** |
+| PT+MAP as published (WRN-28-10 S2M2_R backbone) | 87.69 ± 0.23 | 90.68 ± 0.15 |
+
+- **The method's main effect reproduces:** on the same features, PT+MAP adds **+13.1 points at 1-shot** and **+3.7 at 5-shot** over the inductive PT baseline (better in 93% and 79% of episodes). Our absolute numbers are lower than the paper's because our backbone is smaller and trained more simply (no Manifold Mixup stage), not because of the method.
+- **The power transform alone did not help our features** (−0.7 points at 1-shot). Most of PT+MAP's gain comes from the transductive MAP step.
+- **Stress test: unequal classes.** PT+MAP assumes every class has the same number of query images (15 each). We drew the per-class counts at random instead (Dirichlet, concentration 2, 75 queries in total), as in Veilleux et al. (NeurIPS 2021), who studied this weakness of transductive methods:
+
+| Imbalanced queries, 5-way accuracy (%) | 1-shot | 5-shot |
+|---|---|---|
+| PT + nearest mean (does not assume balance) | 69.65 | 83.76 |
+| PT+MAP as published (assumes balance) | 64.17 | 69.04 |
+| PT+MAP told the true counts (not possible in practice) | 85.04 | 89.16 |
+
+  PT+MAP falls **below the simple baseline** (−5.5 and −14.7 points). Given the true class sizes, it recovers (+20.9 and +20.1), so the loss comes entirely from the balance assumption. This matters for defect inspection, where defective cells are always the minority (about 1 in 4 in ELPV). That is why we did not apply transductive PT+MAP to ELPV, and estimating class proportions is an open problem for this application.
+
 ### Interactive demo (`demo/`)
 
 `python -m demo.build_demo` writes one self-contained page, `demo/build/index.html`, that runs the new-cell-type experiment of section 5 live in the browser with the real DINOv2 features. You pick a test fold, a direction and K, draw K labelled cells, and see the ROC AUC of the base-type classifier, prototypes and MAP prototypes, plus the test cells ranked by suspicion. The page reimplements the same steps in JavaScript. Features are stored at 8-bit precision, which changes the base-only AUC by at most 0.0003 (checked by the build script). Red ticks show the 100-episode averages, so a lucky single draw is not mistaken for the typical result. The page embeds ELPV thumbnails, so it carries the dataset's CC BY-NC-SA 4.0 licence.
@@ -201,6 +228,7 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
 - **The brightness-removed variant** was run for full fine-tuning, the linear probe and frozen few-shot episodes, but not for few-shot fine-tuning.
 - **The new-cell-type setting has only two types** (mono, poly), so "base" is one class pair, not many classes as in benchmark few-shot learning. A dataset with many defect types (PVEL-AD, access requested) is needed for that.
 - **Self-supervised pretraining used only ~2,000 images** and one recipe (SimCLR, 100 epochs); a longer or different recipe might do better.
+- **The CIFAR-FS reproduction used one backbone, trained once** (one seed) and smaller than the paper's, so it checks the method's effect, not the published absolute accuracy.
 
 ## How to run
 
@@ -218,7 +246,7 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
 3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
    $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
-   $PY -m pytest                                  # 61 tests
+   $PY -m pytest                                  # 68 tests
    $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
    $PY -m src.extract_features                    # frozen CNN features (< 1 min)
    $PY -m src.run_linear_probe                    # linear probe
@@ -235,6 +263,11 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
    $PY -m src.name_prior                          # CLIP class-name prior (minutes)
    $PY -m src.analysis                            # tables and figures in results/
    $PY -m demo.build_demo                         # interactive page: demo/build/index.html
+   # Benchmark reproduction (CIFAR-FS; images from the archive learn2learn uses, Zenodo record 7978538):
+   #   curl -L -o data/raw/cifarfs_zenodo/cifar100.zip https://zenodo.org/record/7978538/files/cifar100.zip
+   #   unzip -q data/raw/cifarfs_zenodo/cifar100.zip -d data/raw/cifarfs_zenodo
+   $PY -m src.cifarfs_train --epochs 200          # ResNet-12 on 64 base classes, ~1 hour
+   $PY -m src.cifarfs_eval                        # PT+MAP and baselines, 10,000 episodes
    ```
 
 ## Repository layout

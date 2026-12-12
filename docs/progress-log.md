@@ -73,3 +73,10 @@ Dates are real (US Central time). Code changes are in the git history and pull r
 - The few-shot runs on brightness-removed features, stopped earlier by a low-memory reap, were rerun one at a time.
 - **Unexpected result:** removing overall brightness *helps* few-shot learning on ResNet-18 features (+0.011 at K = 1 up to +0.037 at K = 20, significant at every K). With all labels it made no difference (0.812 vs 0.818). Interpretation: with few labels, brightness differences between cells are noise for a high-dimensional classifier.
 - Added `src/fewshot_stats.py` (bootstrap tests for few-shot comparisons). It also sharpened an earlier README sentence: brightness beats DINOv2 significantly only at K ≤ 2, not K ≤ 5.
+
+## 2026-12-12 (night): reproducing PT+MAP on a standard benchmark
+
+- Implemented PT+MAP (Hu, Gripon & Pateux, 2021) by following the official code line by line, and tested it on CIFAR-FS (64/16/20 class split from the archive learn2learn uses).
+- Trained our own ResNet-12 on the 64 base classes (200 epochs, about 1 hour). The best checkpoint was chosen on validation classes. The final feature-saving step crashed because the branch had been switched while training ran; an `--extract-only` option reloaded the saved weights, and the reloaded features gave the same validation score (0.6138), so nothing was retrained.
+- **Result:** PT+MAP adds +13.1 points (1-shot) and +3.7 (5-shot) over the same features, reaching 82.5% / 87.5% (paper: 87.7% / 90.7% with a bigger backbone). The method's effect reproduces; the absolute gap is the backbone.
+- **Stress test:** with unequal class sizes in the query set, PT+MAP drops below the simple baseline (−5.5 / −14.7 points). This weakness is already known (Veilleux et al., NeurIPS 2021). It matters for defect data, which is always imbalanced, and it is why transductive PT+MAP was not applied to ELPV.
