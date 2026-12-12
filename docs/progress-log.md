@@ -67,3 +67,9 @@ Dates are real (US Central time). Code changes are in the git history and pull r
 
 - Built a one-file web page that reruns the new-cell-type experiment in the browser: choose fold, direction and K, draw labelled cells, and watch base-only, prototype and MAP-prototype AUC and the ranked test cells. Not a recording: the JavaScript repeats the same steps on the real DINOv2 features (8-bit storage changes AUC by at most 0.0003).
 - Opens on fold 2 (the fold closest to the average), not the easiest fold, and shows the 100-draw averages beside each single draw.
+
+## 2026-12-12 (evening): brightness-removed few-shot runs completed
+
+- The few-shot runs on brightness-removed features, stopped earlier by a low-memory reap, were rerun one at a time.
+- **Unexpected result:** removing overall brightness *helps* few-shot learning on ResNet-18 features (+0.011 at K = 1 up to +0.037 at K = 20, significant at every K). With all labels it made no difference (0.812 vs 0.818). Interpretation: with few labels, brightness differences between cells are noise for a high-dimensional classifier.
+- Added `src/fewshot_stats.py` (bootstrap tests for few-shot comparisons). It also sharpened an earlier README sentence: brightness beats DINOv2 significantly only at K ≤ 2, not K ≤ 5.
