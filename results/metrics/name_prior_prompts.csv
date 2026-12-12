@@ -1,0 +1,28 @@
+prompt_def,prompt_fun,type,mean,std
+ENSEMBLE,ENSEMBLE,mono,0.8414,0.0909
+ENSEMBLE,ENSEMBLE,poly,0.718,0.1051
+an electroluminescence image of a cracked solar cell,an electroluminescence image of a defect-free solar cell,all,0.6769,0.0331
+an electroluminescence image of a cracked solar cell,an electroluminescence image of a functional solar cell,all,0.6776,0.0314
+an electroluminescence image of a cracked solar cell,an electroluminescence image of a normal solar cell,all,0.6652,0.0465
+an electroluminescence image of a cracked solar cell,an electroluminescence image of a solar cell with uniform brightness,all,0.6769,0.037
+an electroluminescence image of a cracked solar cell,an electroluminescence image of an intact solar cell,all,0.667,0.0518
+an electroluminescence image of a defective solar cell,an electroluminescence image of a defect-free solar cell,all,0.5378,0.06
+an electroluminescence image of a defective solar cell,an electroluminescence image of a functional solar cell,all,0.6193,0.0932
+an electroluminescence image of a defective solar cell,an electroluminescence image of a normal solar cell,all,0.6796,0.0811
+an electroluminescence image of a defective solar cell,an electroluminescence image of a solar cell with uniform brightness,all,0.6914,0.0847
+an electroluminescence image of a defective solar cell,an electroluminescence image of an intact solar cell,all,0.5945,0.0854
+an electroluminescence image of a solar cell with broken fingers,an electroluminescence image of a defect-free solar cell,all,0.5867,0.0926
+an electroluminescence image of a solar cell with broken fingers,an electroluminescence image of a functional solar cell,all,0.6462,0.1127
+an electroluminescence image of a solar cell with broken fingers,an electroluminescence image of a normal solar cell,all,0.684,0.0865
+an electroluminescence image of a solar cell with broken fingers,an electroluminescence image of a solar cell with uniform brightness,all,0.6949,0.1061
+an electroluminescence image of a solar cell with broken fingers,an electroluminescence image of an intact solar cell,all,0.6321,0.089
+an electroluminescence image of a solar cell with dark inactive areas,an electroluminescence image of a defect-free solar cell,all,0.4313,0.0594
+an electroluminescence image of a solar cell with dark inactive areas,an electroluminescence image of a functional solar cell,all,0.5415,0.0351
+an electroluminescence image of a solar cell with dark inactive areas,an electroluminescence image of a normal solar cell,all,0.5878,0.0679
+an electroluminescence image of a solar cell with dark inactive areas,an electroluminescence image of a solar cell with uniform brightness,all,0.6334,0.0408
+an electroluminescence image of a solar cell with dark inactive areas,an electroluminescence image of an intact solar cell,all,0.4382,0.1015
+an electroluminescence image of a solar cell with micro-cracks,an electroluminescence image of a defect-free solar cell,all,0.5611,0.01
+an electroluminescence image of a solar cell with micro-cracks,an electroluminescence image of a functional solar cell,all,0.5889,0.0302
+an electroluminescence image of a solar cell with micro-cracks,an electroluminescence image of a normal solar cell,all,0.6027,0.0432
+an electroluminescence image of a solar cell with micro-cracks,an electroluminescence image of a solar cell with uniform brightness,all,0.6209,0.0396
+an electroluminescence image of a solar cell with micro-cracks,an electroluminescence image of an intact solar cell,all,0.5621,0.0349

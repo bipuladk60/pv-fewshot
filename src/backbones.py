@@ -74,7 +74,7 @@ def get_backbone(name: str) -> tuple[nn.Module, int]:
         dim = m.num_features
     elif name == "clip_vitb16":
         import open_clip
-        clip_model, _, _ = open_clip.create_model_and_transforms("ViT-B-16", pretrained="openai")
+        clip_model, _, _ = open_clip.create_model_and_transforms("ViT-B-16-quickgelu", pretrained="openai")
         m = ClipImageEncoder(clip_model)
         dim = clip_model.visual.output_dim
     else:

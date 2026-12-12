@@ -91,6 +91,7 @@ ROC AUC on the block split (mean over 5 folds; full table in `results/metrics/fe
 | LBP+HOG + log. reg. | 0.520 | 0.534 | 0.565 | 0.595 | 0.633 | 0.665 |
 | ImageNet ResNet-18 + prototypes (CL2N) | 0.544 | 0.558 | 0.602 | 0.622 | 0.655 | 0.693 |
 | ImageNet ResNet-18 + log. reg. | 0.544 | 0.561 | 0.620 | 0.662 | 0.716 | 0.767 |
+| ImageNet ResNet-18, brightness removed + log. reg. | 0.555 | 0.578 | 0.646 | 0.697 | 0.753 | 0.800 |
 | Random-weight ResNet-18 + log. reg. | 0.580 | 0.605 | 0.657 | 0.690 | 0.712 | 0.725 |
 | Fine-tuned ResNet-18 | – | – | 0.683 | 0.720 | 0.752 | 0.781 |
 
@@ -100,6 +101,7 @@ What this shows:
 - At K = 50 every few-shot method is still well below the same model trained on all labels (0.850).
 - Prototype classifiers (the standard few-shot method) were worse than logistic regression on the same features from K = 10 on.
 - Random-weight features beat ImageNet features for K ≤ 10 (they keep more raw intensity information), but ImageNet features win at K = 50 and with all labels.
+- **Removing overall brightness before the network helps few-shot learning**: giving every image the same mean and spread (`src/torch_data.normalize_per_image`) raises ResNet-18 + logistic regression by +0.011 (K = 1) to +0.037 (K = 20), significant at every K (`results/metrics/fewshot_significance.csv`). With few labels, differences in overall brightness between cells act as noise that hides the defect patterns. With all labels it makes no difference (0.812 vs 0.818). For ResNet-50 the gain is small (+0.002 to +0.007).
 
 ### 3. Where the model fails
 
@@ -126,14 +128,14 @@ Linear probe (frozen features + logistic regression), block split, mean ± std o
 |---|---|---|
 | ImageNet ResNet-18 | 0.818 ± 0.097 | 0.923 |
 | SimCLR on our EL images (from ImageNet ResNet-18) | 0.789 ± 0.099 | – |
-| CLIP ViT-B/16 | 0.878 ± 0.066 | 0.954 |
+| CLIP ViT-B/16 | 0.882 ± 0.068 | 0.942 |
 | DINOv2 ViT-S/14 | 0.870 ± 0.082 | 0.936 |
 | **DINOv2 ViT-B/14** | **0.888 ± 0.058** | 0.947 |
 | (for reference) fine-tuned ResNet-18 | 0.850 ± 0.099 | 0.943 |
 
 - **Frozen DINOv2 with a linear classifier beats the fully fine-tuned ResNet-18**, and varies less between folds.
 - **Self-supervised pretraining on our own ~2,000 images did not help** (0.789, below plain ImageNet features). Too few images for SimCLR; DINOv2 learned the same way from 142 million.
-- In few-shot episodes DINOv2 + logistic regression reaches 0.801 (K = 20) and 0.844 (K = 50), clearly above brightness (0.753), but **with K ≤ 5 brightness still wins** (`results/metrics/fewshot_table.csv`).
+- In few-shot episodes DINOv2 + logistic regression reaches 0.801 (K = 20) and 0.844 (K = 50), clearly above brightness (0.753), but **with K ≤ 2 brightness still wins significantly** (K = 5: no significant difference; K = 50: DINOv2 better by +0.09, significant) (`results/metrics/fewshot_table.csv`).
 
 ### 5. A new cell type with few labels (the few-shot setting of the Waseda papers)
 
@@ -155,16 +157,38 @@ ROC AUC on the new type, DINOv2 ViT-B features:
 What this shows:
 - **Borrowing from the known cell type (the MAP idea) helps a lot when labels are scarce.** MAP prototypes beat plain prototypes by up to +0.14 (DINOv2, poly → mono, K = 1). The same holds on ResNet-18 features fine-tuned on the base type (+0.12 at K = 1, all 5 folds; bootstrap 95% CI excludes 0). As MAP theory predicts, the gain shrinks as K grows.
 - **With strong features, the classifier learned on the other cell type, with zero new labels, beats every few-shot method that only uses the new labels** (+0.21 to +0.23 AUC over prototypes at K = 1, significant in both directions) and the brightness rule (+0.19 to +0.27 at K = 1).
-- **A few new labels then add only a little**: MAP logistic regression (λ = 0.1) improves the transferred classifier by +0.009 to +0.018 for mono → poly (K = 2–20, significant), and not at all for poly → mono.
+- **A few new labels then add only a little**: MAP logistic regression (λ = 0.1) improves the transferred classifier by +0.009 to +0.018 for mono → poly (K = 2–20, significant; on CLIP features +0.010 to +0.016 at K = 5–20), and not at all for poly → mono.
 - The result depends on the features: with ImageNet ResNet-18 the transferred classifier is weak (0.62–0.68), and the MAP prior helps only through prototypes.
 
 **Ideas that did not help, or helped only sometimes** (reported because negative results matter):
 - **Triplet-loss projection head** (Hu's IET CV 2022 idea, trained on the base type): **it depends on the features.**
   - On ResNet-18 features (ImageNet, base-trained, SimCLR) it is *worse* than plain prototypes; on base-trained features significantly so at every K in both directions (−0.04 to −0.19).
-  - On strong features it *helps*: DINOv2 poly → mono +0.11 at K = 1–2 (5 of 5 folds), CLIP +0.05 to +0.09 at K = 1–2 in both directions (significant). DINOv2 mono → poly shows no significant change.
+  - On DINOv2 it *helps* for poly → mono: +0.11 at K = 1–2 (5 of 5 folds, significant). DINOv2 mono → poly shows no significant change.
+  - On CLIP it does not help: no significant change for mono → poly, and significantly *worse* for poly → mono at K ≥ 2 (−0.06 to −0.07). (An earlier version reported a CLIP gain; that came from CLIP features computed with the wrong activation function, see the progress log for 2026-12-12.)
   - It still stays below simply transferring the base-type classifier (DINOv2: −0.12 at K = 1 for poly → mono, −0.10 to −0.21 for mono → poly). It fits the base type too closely and does not transfer.
 - **Median prototypes** instead of means: no gain (−0.002 to −0.007). The support sets apparently contain no strong outliers.
 - **MAP logistic regression strength:** λ = 1 (fixed in advance) is almost identical to the base classifier alone; λ = 0.1 lets the new labels matter a little. λ was not tuned on test results; both are reported.
+
+### 6. Words as a prior: CLIP class names (`src/name_prior.py`)
+
+CLIP places images and sentences in the same space, so a sentence such as "an electroluminescence image of a cracked solar cell" gives a guess of where defective cells lie before any image is labelled. This is the simplest form of the class-name prior in PMCE (arXiv 2601.14111, with Prof. Hu). Five prompts per class were fixed before running and averaged. Setting: all cells, same folds and support sets as section 2 (`results/metrics/name_prior_summary.csv`, `name_prior_significance.csv`).
+
+| CLIP ViT-B/16, ROC AUC | K = 0 | K = 1 | K = 2 | K = 5 | K = 10 | K = 20 |
+|---|---|---|---|---|---|---|
+| Zero-shot: text only, no labels | 0.704 | | | | | |
+| Prototypes, K labels only | | 0.609 | 0.648 | 0.705 | 0.744 | 0.776 |
+| **MAP prototypes, text as prior** | | **0.668** | **0.686** | 0.723 | 0.753 | 0.780 |
+| Prototypes + text score | | 0.625 | 0.666 | 0.723 | 0.760 | 0.787 |
+| (reference) "darker = defective", no labels | 0.753 | | | | | |
+
+- **The text prior helps when labels are scarce**: +0.058 at K = 1 and +0.038 at K = 2 over plain prototypes, better in 5 of 5 folds (bootstrap CI excludes 0). As with the cell-type prior, the gain shrinks as K grows (+0.004 at K = 20).
+- **CLIP with no labels at all (0.704) beats prototypes until about K = 5.** It works better on mono cells (0.84) than on poly cells (0.72).
+- **But it is fragile and not better than a simple rule.** Each of the 25 single prompt pairs scores below the 5-prompt average (median 0.62); one pair scores 0.43, *worse than chance*. The label-free rule "darker cell = defective" averages 0.753. That is higher than zero-shot CLIP, though not significantly (−0.049, 95% CI −0.143 to +0.030; CLIP wins in 3 of 5 folds). The CLIP score is only weakly related to darkness (Spearman 0.21), so it uses other cues. The darkness reference was added after seeing the zero-shot result, as a sanity check.
+- Takeaway: language gives a useful prior even for an unusual image type like EL, but the words have to be chosen without looking at test results. A dataset with named defect types (PVEL-AD) is the natural next test.
+
+### Interactive demo (`demo/`)
+
+`python -m demo.build_demo` writes one self-contained page, `demo/build/index.html`, that runs the new-cell-type experiment of section 5 live in the browser with the real DINOv2 features. You pick a test fold, a direction and K, draw K labelled cells, and see the ROC AUC of the base-type classifier, prototypes and MAP prototypes, plus the test cells ranked by suspicion. The page reimplements the same steps in JavaScript. Features are stored at 8-bit precision, which changes the base-only AUC by at most 0.0003 (checked by the build script). Red ticks show the 100-episode averages, so a lucky single draw is not mistaken for the typical result. The page embeds ELPV thumbnails, so it carries the dataset's CC BY-NC-SA 4.0 licence.
 
 ## Limitations
 
@@ -174,7 +198,7 @@ What this shows:
 - **No hyperparameter search for the CNN.** Fine-tuning settings were fixed in advance and not tuned per fold; better settings may exist.
 - **Few-shot fine-tuning used 10 episodes per fold** (frozen methods used 200), so its curve is noisier, and it was not run for K = 1, 2.
 - **Few-shot support sets come from the same dataset** (same labs, cameras, and module types); this is not a test on a new factory or camera.
-- **The brightness-removed variant** was run for full fine-tuning and the linear probe (ResNet-18: 0.812 vs 0.818 with brightness), but not for the few-shot experiments.
+- **The brightness-removed variant** was run for full fine-tuning, the linear probe and frozen few-shot episodes, but not for few-shot fine-tuning.
 - **The new-cell-type setting has only two types** (mono, poly), so "base" is one class pair, not many classes as in benchmark few-shot learning. A dataset with many defect types (PVEL-AD, access requested) is needed for that.
 - **Self-supervised pretraining used only ~2,000 images** and one recipe (SimCLR, 100 epochs); a longer or different recipe might do better.
 
@@ -194,7 +218,7 @@ What this shows:
 3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
    $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
-   $PY -m pytest                                  # 56 tests
+   $PY -m pytest                                  # 61 tests
    $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
    $PY -m src.extract_features                    # frozen CNN features (< 1 min)
    $PY -m src.run_linear_probe                    # linear probe
@@ -206,8 +230,11 @@ What this shows:
    $PY -m src.extract_features --backbones dinov2_vits14 dinov2_vitb14 clip_vitb16   # downloads weights
    $PY -m src.ssl_pretrain --epochs 100           # SimCLR per fold, ~10 min per fold
    $PY -m src.cross_type --features imagenet basetrained ssl dinov2_vitb14 clip_vitb16
+   $PY -m src.fewshot_stats                       # bootstrap tests for few-shot comparisons
    $PY -m src.cross_type_stats                    # bootstrap significance tests
+   $PY -m src.name_prior                          # CLIP class-name prior (minutes)
    $PY -m src.analysis                            # tables and figures in results/
+   $PY -m demo.build_demo                         # interactive page: demo/build/index.html
    ```
 
 ## Repository layout
@@ -218,6 +245,7 @@ data/processed/  cached images and features (git-ignored)
 splits/          fold assignment of every cell (block and random)
 src/             project code
 scripts/         shell helpers (multi-seed fine-tuning)
+demo/            builder and template of the interactive demo page
 tests/           pytest tests
 docs/            paper notes and reading list
 results/         metric tables, per-cell predictions and figures

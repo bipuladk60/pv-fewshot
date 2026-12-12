@@ -44,3 +44,32 @@ Dates are real (US Central time). Code changes are in the git history and pull r
 - **Negative and mixed results kept:** the triplet head hurts on ResNet-18 features but helps on CLIP and on DINOv2 (poly → mono) at K = 1–2. An early summary said it hurt everywhere; checking the full table caught the mistake before it was published. Median prototypes do not help. SimCLR on ~2,000 own images is worse than ImageNet features.
 - **Note on order:** MAP logistic regression was designed after the DINOv2 base-only result was seen. Its prior strength was fixed beforehand (λ = 1) with a 10x sensitivity check on each side, and all three settings are reported.
 
+
+## 2026-12-12 (evening): a bug in the CLIP features, found and fixed
+
+- **Bug.** While adding the name-based prior, open_clip printed a warning: OpenAI's CLIP weights were trained with the "QuickGELU" activation, but the model config we used ("ViT-B-16") builds the network with ordinary GELU. So every CLIP feature in PR #6 came from a slightly wrong network. The other backbones are not affected.
+- **Fix.** Use the "ViT-B-16-quickgelu" config; a test now guards the config name. Old and new CLIP features have a mean per-image cosine similarity of 0.94, so the difference is real, not cosmetic.
+- **Everything that used CLIP was rerun**: linear probe, few-shot episodes, new-cell-type experiment and significance tests.
+- **What changed:**
+  - CLIP linear probe 0.878 → 0.882 (block split). The ranking of backbones is unchanged.
+  - The **triplet head no longer helps on CLIP**: no significant change for mono → poly, and significantly worse for poly → mono at K ≥ 2. The earlier claim "the triplet head helps on CLIP" was an artefact of the bug and has been removed from the README. It still helps on DINOv2 poly → mono.
+  - MAP logistic regression on CLIP now gives a small significant gain for mono → poly at K ≥ 5, the same pattern as DINOv2.
+- Lesson: read library warnings, and re-check every conclusion that depends on a fixed component.
+
+## 2026-12-12 (evening): words as a prior (CLIP class names)
+
+- Tested the simplest form of the class-name prior from PMCE (2026, with Prof. Hu): CLIP text embeddings of five fixed prompts per class, used (a) alone with zero labels, (b) as the MAP prior for prototypes, and (c) as an extra score.
+- **Text as a MAP prior helps at K = 1–2** (+0.058 / +0.038 AUC, 5 of 5 folds), and the gain fades with more labels, like the cell-type prior.
+- **Zero-shot CLIP reaches 0.704 AUC with no labels**, better than prototypes up to about K = 5.
+- **Kept the warning signs:** single prompts vary from 0.43 (worse than chance) to 0.69, so wording matters a lot. The label-free "darker = defective" rule (0.753) is at least as good as zero-shot CLIP (difference not significant). This reference was added after seeing the zero-shot number, and the log says so.
+
+## 2026-12-12 (evening): interactive demo
+
+- Built a one-file web page that reruns the new-cell-type experiment in the browser: choose fold, direction and K, draw labelled cells, and watch base-only, prototype and MAP-prototype AUC and the ranked test cells. Not a recording: the JavaScript repeats the same steps on the real DINOv2 features (8-bit storage changes AUC by at most 0.0003).
+- Opens on fold 2 (the fold closest to the average), not the easiest fold, and shows the 100-draw averages beside each single draw.
+
+## 2026-12-12 (evening): brightness-removed few-shot runs completed
+
+- The few-shot runs on brightness-removed features, stopped earlier by a low-memory reap, were rerun one at a time.
+- **Unexpected result:** removing overall brightness *helps* few-shot learning on ResNet-18 features (+0.011 at K = 1 up to +0.037 at K = 20, significant at every K). With all labels it made no difference (0.812 vs 0.818). Interpretation: with few labels, brightness differences between cells are noise for a high-dimensional classifier.
+- Added `src/fewshot_stats.py` (bootstrap tests for few-shot comparisons). It also sharpened an earlier README sentence: brightness beats DINOv2 significantly only at K ≤ 2, not K ≤ 5.
