@@ -1,6 +1,6 @@
 # Few-shot detection of defective solar cells in electroluminescence images
 
-> Work in progress (Dec 2026). Sections marked TODO are filled in only after the experiments are run.
+> Pilot project (Dec 2026). Every number below was produced by the code in this repo; the raw tables are in `results/metrics/`.
 
 ## Problem
 
@@ -31,26 +31,106 @@ ELPV has no module IDs, but files are stored module by module: the cell type cha
 - For test fold *k*: fold *k* = test, fold *k*+1 = validation, the other three = train (≈60/20/20). All reported block-split results rotate *k* over 0–4 (5-fold cross-validation).
 - A cell-level **random split** (stratified by label and type) is kept only to measure how much leakage would inflate the scores.
 
-TODO
-- Baseline: texture features (LBP/HOG) with logistic regression or SVM.
-- Full-data model: fine-tuned ImageNet-pretrained ResNet-18.
-- Few-shot: prototype (nearest class mean) classifier on pretrained features, and few-shot fine-tuning, over repeated random K-shot draws.
+### Evaluation (`src/metrics.py`, `src/evaluation.py`)
+
+- Main metric: **ROC AUC** (how well the score ranks defective above functional cells; 0.5 = guessing, 1.0 = perfect). Also PR AUC, balanced accuracy (mean of sensitivity and specificity, fair when classes are unequal) and F1.
+- Full-data models choose their decision threshold on the validation fold (the one with the best balanced accuracy), never on the test fold.
+- Block-split numbers are the **mean ± standard deviation over the 5 test folds**.
+
+### Models
+
+| Group | What it is | Code |
+|---|---|---|
+| Non-neural baselines | brightness (1 number), intensity statistics, multi-scale LBP texture histogram, HOG edge features; logistic regression or RBF SVM, regularisation tuned on validation AUC | `src/features_classic.py`, `src/run_baselines.py` |
+| Linear probe | frozen ImageNet ResNet-18 / ResNet-50 features (and a random-weight ResNet-18 as a control) + logistic regression | `src/extract_features.py`, `src/run_linear_probe.py` |
+| Full fine-tuning | ImageNet ResNet-18, all layers trained 15 epochs (AdamW, cosine schedule, flips + brightness/contrast jitter, class-weighted loss, best epoch by validation AUC); 3 seeds | `src/finetune.py` |
+| Few-shot, frozen | K defective + K functional training cells per episode, 200 episodes per fold; prototype (nearest class mean), prototype with CL2N centring (SimpleShot), logistic regression | `src/fewshot.py` |
+| Few-shot, fine-tuned | same support sets, ResNet-18 fine-tuned 60 steps on them, 10 episodes per fold | `src/fewshot_finetune.py` |
+| "Brightness removed" variant | every image rescaled to the same mean and contrast before the network, so "darker = defective" cannot be used | `src/torch_data.py` (`--per-image-norm`) |
+| Grad-CAM | heatmap of which image regions drove the fine-tuned model's score | `src/gradcam.py` |
+
+Few-shot support sets are drawn from the train + validation folds; the whole test fold is the query set. All methods see the same draws (seeded by fold and K), so they are compared on identical episodes.
 
 ## Results
 
-TODO. Only numbers produced by the code in this repo will be reported here.
+### 1. All labels (about 1,000 training cells per fold)
+
+![Block split vs random split](results/figures/leakage_gap.png)
+
+| Method | ROC AUC, block split | ROC AUC, random split | PR AUC (block) | Balanced acc. (block) |
+|---|---|---|---|---|
+| Brightness only + logistic regression | 0.753 ± 0.085 | 0.787 | 0.625 | 0.666 |
+| LBP + logistic regression | 0.763 ± 0.039 | 0.837 | 0.636 | 0.690 |
+| LBP+HOG + RBF SVM | 0.772 ± 0.134 | 0.906 | 0.657 | 0.700 |
+| Random-weight ResNet-18 features + log. reg. | 0.740 ± 0.094 | 0.844 | 0.633 | 0.686 |
+| ImageNet ResNet-50 features + log. reg. | 0.813 ± 0.096 | 0.918 | 0.717 | 0.732 |
+| ImageNet ResNet-18 features + log. reg. | 0.818 ± 0.097 | 0.923 | 0.724 | 0.729 |
+| **Fine-tuned ResNet-18 (3 seeds)** | **0.850 ± 0.099** | 0.943 | 0.779 | 0.766 |
+| Fine-tuned ResNet-18, brightness removed (3 seeds) | 0.844 ± 0.111 | 0.944 | 0.759 | 0.748 |
+
+What this shows:
+- **Leakage is large.** Every method scores higher on the random cell split, by +0.035 (brightness) up to +0.134 (LBP+HOG SVM). On the random split LBP+HOG SVM (0.906) looks almost as good as the CNN; on the honest split it is close to brightness alone. Random-split numbers in the literature should be read with this in mind.
+- **Pretraining helps.** ImageNet features (0.818) beat the same network with random weights (0.740) and the hand-crafted features. Fine-tuning adds a little more (0.850).
+- **The fine-tuned CNN is not just a brightness detector.** With brightness and contrast removed it still reaches 0.844.
+- **Folds differ a lot** (std ≈ 0.10). Seeds matter much less: the average seed-to-seed std within a fold is 0.009. Which modules are in the test fold matters more than training randomness.
+
+### 2. Few labels (K labelled cells per class)
+
+![Few-shot curve](results/figures/fewshot_curve.png)
+
+ROC AUC on the block split (mean over 5 folds; full table in `results/metrics/fewshot_table.csv`):
+
+| Method | K=1 | K=2 | K=5 | K=10 | K=20 | K=50 |
+|---|---|---|---|---|---|---|
+| Brightness only + log. reg. | 0.624 | 0.651 | 0.724 | 0.740 | 0.752 | 0.753 |
+| Intensity statistics + log. reg. | 0.622 | 0.659 | 0.718 | 0.744 | 0.757 | 0.766 |
+| LBP+HOG + log. reg. | 0.520 | 0.534 | 0.565 | 0.595 | 0.633 | 0.665 |
+| ImageNet ResNet-18 + prototypes (CL2N) | 0.544 | 0.558 | 0.602 | 0.622 | 0.655 | 0.693 |
+| ImageNet ResNet-18 + log. reg. | 0.544 | 0.561 | 0.620 | 0.662 | 0.716 | 0.767 |
+| Random-weight ResNet-18 + log. reg. | 0.580 | 0.605 | 0.657 | 0.690 | 0.712 | 0.725 |
+| Fine-tuned ResNet-18 | – | – | 0.683 | 0.720 | 0.752 | 0.781 |
+
+What this shows:
+- **With very few labels, one number (mean brightness) beats every neural method.** Defective cells are darker on average, and a 1-feature model can learn that from 5 examples. The 512- or 2,048-dimensional CNN features need more examples before they catch up.
+- The fine-tuned ResNet-18 reaches the brightness baseline at K = 20 and passes it at K = 50 (0.781 vs 0.753), but the difference is smaller than the fold-to-fold spread (std 0.09), so with 5 folds this is **not a clear win**.
+- At K = 50 every few-shot method is still well below the same model trained on all labels (0.850).
+- Prototype classifiers (the standard few-shot method) were worse than logistic regression on the same features from K = 10 on.
+- Random-weight features beat ImageNet features for K ≤ 10 (they keep more raw intensity information), but ImageNet features win at K = 50 and with all labels.
+
+### 3. Where the model fails
+
+**Borderline labels.** Share of cells the fine-tuned model flags as defective, by the expert's defect probability (block split, 3 seeds; `results/metrics/label_levels.csv`):
+
+| Expert probability | Meaning (dataset paper) | Mono flagged | Poly flagged |
+|---|---|---|---|
+| 0 | functional | 25% | 19% |
+| 1/3 | abnormal but not a defect | 25% | 18% |
+| 2/3 | probably a small defect | 32% | 37% |
+| 1 | defective | 77% | 82% |
+
+The model treats 1/3 cells like functional cells (as intended) but misses most 2/3 cells, which count as defective under the ≥ 0.5 rule. The uncertain small defects are the hardest cases.
+
+**One unusual module (fold 0).** Fold 0 is the worst fold for every method (fine-tuned AUC ≈ 0.70 for all 3 seeds). It contains a 72-cell mono module (block 36) with a different cell design: no visible busbars and contact pads at the cell edges. The model gives almost every cell of this module a score near 1.0, including the 66 functional ones, and Grad-CAM shows the heat on those edge pads (`results/figures/gradcam_false_alarms.png`). Removing block 36 *after the fact* raises fold-0 AUC from 0.70 to about 0.80 (`results/metrics/fold0_diagnostic.csv`). This is a post-hoc explanation, not a corrected result; the reported numbers keep the module in. It is an example of **domain shift**: a cell design not seen in training.
+
+**What the model looks at.** On correctly found defects, Grad-CAM focuses on cracks and dark inactive areas (`results/figures/gradcam_true_positives.png`). Missed defects are mostly faint or small (4 of the 6 shown have probability 2/3) and get nearly blank heatmaps (`results/figures/gradcam_missed_defects.png`).
 
 ## Limitations
 
-TODO
+- **Module boundaries are inferred.** ELPV has no module IDs; blocks of 60 cells in file order are an approximation (they reproduce the 18 mono + 26 poly module count, but a block may still cut across two modules).
+- **Small test set per fold** (480–588 cells, 8–10 modules). One unusual module can move a fold's AUC by 0.1, so differences under about 0.05 between methods are not reliable.
+- **One annotator.** Labels come from a single expert, and the 1/3 and 2/3 levels are explicitly uncertain. The ≥ 0.5 rule is a choice; other choices would change the numbers.
+- **No hyperparameter search for the CNN.** Fine-tuning settings were fixed in advance and not tuned per fold; better settings may exist.
+- **Few-shot fine-tuning used 10 episodes per fold** (frozen methods used 200), so its curve is noisier, and it was not run for K = 1, 2.
+- **Few-shot support sets come from the same dataset** (same labs, cameras, and module types); this is not a test on a new factory or camera.
+- **The brightness-removed variant** was run for full fine-tuning only. The matching linear-probe and few-shot runs were stopped (the machine ran out of memory) and are not reported.
+- **Self-supervised backbones (e.g. DINOv2) were not tested.**
 
 ## How to run
 
-1. Create the environment (Linux or WSL2 Ubuntu 24.04, Python 3.12; an NVIDIA GPU is optional but used if present):
+1. Create the environment (Linux or WSL2 Ubuntu 24.04, Python 3.12; an NVIDIA GPU is needed for the CNN steps):
    ```
    python3 -m venv ~/venvs/pv-fewshot
-   ~/venvs/pv-fewshot/bin/pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cu130
-   ~/venvs/pv-fewshot/bin/pip install pandas scikit-learn scikit-image matplotlib jupyterlab ipykernel
+   ~/venvs/pv-fewshot/bin/pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu130
    ```
    On Windows this project is run through WSL2, because Windows Smart App Control blocks some of scikit-learn's compiled files.
 2. Download the dataset (version used: commit `9fbc5dab1232d19c65aa2d541eefd08b7683157d`):
@@ -58,22 +138,30 @@ TODO
    git clone https://github.com/zae-bayern/elpv-dataset.git data/raw/elpv-dataset
    git -C data/raw/elpv-dataset checkout 9fbc5dab1232d19c65aa2d541eefd08b7683157d
    ```
-   Images: `data/raw/elpv-dataset/src/elpv_dataset/data/images/`, labels: `.../data/labels.csv`.
-
-3. Build the splits and run the tests (from the project root):
+3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
-   ~/venvs/pv-fewshot/bin/python -m src.make_splits
-   ~/venvs/pv-fewshot/bin/python -m pytest
+   $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
+   $PY -m pytest                                  # 44 tests
+   $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
+   $PY -m src.extract_features                    # frozen CNN features (< 1 min)
+   $PY -m src.run_linear_probe                    # linear probe
+   bash scripts/finetune_seeds.sh resnet18 "" 0 1 2                   # full fine-tuning, ~7 min per seed
+   bash scripts/finetune_seeds.sh resnet18 --per-image-norm 0 1 2     # brightness removed
+   $PY -m src.fewshot                             # frozen few-shot (about 1 hour, CPU)
+   $PY -m src.fewshot_finetune                    # few-shot fine-tuning (GPU)
+   $PY -m src.gradcam                             # Grad-CAM figures
+   $PY -m src.analysis                            # tables and figures in results/
    ```
-
-TODO: training and evaluation commands.
 
 ## Repository layout
 
 ```
 data/raw/        downloaded dataset (git-ignored)
-data/processed/  derived files such as split definitions (git-ignored)
+data/processed/  cached images and features (git-ignored)
+splits/          fold assignment of every cell (block and random)
 src/             project code
-notebooks/       exploration
-results/         figures and metric tables
+scripts/         shell helpers (multi-seed fine-tuning)
+tests/           pytest tests
+docs/            paper notes and reading list
+results/         metric tables, per-cell predictions and figures
 ```
