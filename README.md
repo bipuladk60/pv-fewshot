@@ -184,6 +184,10 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
 - **But it is fragile and not better than a simple rule.** Each of the 25 single prompt pairs scores below the 5-prompt average (median 0.62); one pair scores 0.43, *worse than chance*. The label-free rule "darker cell = defective" averages 0.753. That is higher than zero-shot CLIP, though not significantly (−0.049, 95% CI −0.143 to +0.030; CLIP wins in 3 of 5 folds). The CLIP score is only weakly related to darkness (Spearman 0.21), so it uses other cues. The darkness reference was added after seeing the zero-shot result, as a sanity check.
 - Takeaway: language gives a useful prior even for an unusual image type like EL, but the words have to be chosen without looking at test results. A dataset with named defect types (PVEL-AD) is the natural next test.
 
+### Interactive demo (`demo/`)
+
+`python -m demo.build_demo` writes one self-contained page, `demo/build/index.html`, that runs the new-cell-type experiment of section 5 live in the browser with the real DINOv2 features. You pick a test fold, a direction and K, draw K labelled cells, and see the ROC AUC of the base-type classifier, prototypes and MAP prototypes, plus the test cells ranked by suspicion. The page reimplements the same steps in JavaScript. Features are stored at 8-bit precision, which changes the base-only AUC by at most 0.0003 (checked by the build script). Red ticks show the 100-episode averages, so a lucky single draw is not mistaken for the typical result. The page embeds ELPV thumbnails, so it carries the dataset's CC BY-NC-SA 4.0 licence.
+
 ## Limitations
 
 - **Module boundaries are inferred.** ELPV has no module IDs; blocks of 60 cells in file order are an approximation (they reproduce the 18 mono + 26 poly module count, but a block may still cut across two modules).
@@ -212,7 +216,7 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
 3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
    $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
-   $PY -m pytest                                  # 60 tests
+   $PY -m pytest                                  # 61 tests
    $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
    $PY -m src.extract_features                    # frozen CNN features (< 1 min)
    $PY -m src.run_linear_probe                    # linear probe
@@ -227,6 +231,7 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
    $PY -m src.cross_type_stats                    # bootstrap significance tests
    $PY -m src.name_prior                          # CLIP class-name prior (minutes)
    $PY -m src.analysis                            # tables and figures in results/
+   $PY -m demo.build_demo                         # interactive page: demo/build/index.html
    ```
 
 ## Repository layout
@@ -237,6 +242,7 @@ data/processed/  cached images and features (git-ignored)
 splits/          fold assignment of every cell (block and random)
 src/             project code
 scripts/         shell helpers (multi-seed fine-tuning)
+demo/            builder and template of the interactive demo page
 tests/           pytest tests
 docs/            paper notes and reading list
 results/         metric tables, per-cell predictions and figures
