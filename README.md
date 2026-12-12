@@ -91,6 +91,7 @@ ROC AUC on the block split (mean over 5 folds; full table in `results/metrics/fe
 | LBP+HOG + log. reg. | 0.520 | 0.534 | 0.565 | 0.595 | 0.633 | 0.665 |
 | ImageNet ResNet-18 + prototypes (CL2N) | 0.544 | 0.558 | 0.602 | 0.622 | 0.655 | 0.693 |
 | ImageNet ResNet-18 + log. reg. | 0.544 | 0.561 | 0.620 | 0.662 | 0.716 | 0.767 |
+| ImageNet ResNet-18, brightness removed + log. reg. | 0.555 | 0.578 | 0.646 | 0.697 | 0.753 | 0.800 |
 | Random-weight ResNet-18 + log. reg. | 0.580 | 0.605 | 0.657 | 0.690 | 0.712 | 0.725 |
 | Fine-tuned ResNet-18 | – | – | 0.683 | 0.720 | 0.752 | 0.781 |
 
@@ -100,6 +101,7 @@ What this shows:
 - At K = 50 every few-shot method is still well below the same model trained on all labels (0.850).
 - Prototype classifiers (the standard few-shot method) were worse than logistic regression on the same features from K = 10 on.
 - Random-weight features beat ImageNet features for K ≤ 10 (they keep more raw intensity information), but ImageNet features win at K = 50 and with all labels.
+- **Removing overall brightness before the network helps few-shot learning**: giving every image the same mean and spread (`src/torch_data.normalize_per_image`) raises ResNet-18 + logistic regression by +0.011 (K = 1) to +0.037 (K = 20), significant at every K (`results/metrics/fewshot_significance.csv`). With few labels, differences in overall brightness between cells act as noise that hides the defect patterns. With all labels it makes no difference (0.812 vs 0.818). For ResNet-50 the gain is small (+0.002 to +0.007).
 
 ### 3. Where the model fails
 
@@ -133,7 +135,7 @@ Linear probe (frozen features + logistic regression), block split, mean ± std o
 
 - **Frozen DINOv2 with a linear classifier beats the fully fine-tuned ResNet-18**, and varies less between folds.
 - **Self-supervised pretraining on our own ~2,000 images did not help** (0.789, below plain ImageNet features). Too few images for SimCLR; DINOv2 learned the same way from 142 million.
-- In few-shot episodes DINOv2 + logistic regression reaches 0.801 (K = 20) and 0.844 (K = 50), clearly above brightness (0.753), but **with K ≤ 5 brightness still wins** (`results/metrics/fewshot_table.csv`).
+- In few-shot episodes DINOv2 + logistic regression reaches 0.801 (K = 20) and 0.844 (K = 50), clearly above brightness (0.753), but **with K ≤ 2 brightness still wins significantly** (K = 5: no significant difference; K = 50: DINOv2 better by +0.09, significant) (`results/metrics/fewshot_table.csv`).
 
 ### 5. A new cell type with few labels (the few-shot setting of the Waseda papers)
 
@@ -196,7 +198,7 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
 - **No hyperparameter search for the CNN.** Fine-tuning settings were fixed in advance and not tuned per fold; better settings may exist.
 - **Few-shot fine-tuning used 10 episodes per fold** (frozen methods used 200), so its curve is noisier, and it was not run for K = 1, 2.
 - **Few-shot support sets come from the same dataset** (same labs, cameras, and module types); this is not a test on a new factory or camera.
-- **The brightness-removed variant** was run for full fine-tuning and the linear probe (ResNet-18: 0.812 vs 0.818 with brightness), but not for the few-shot experiments.
+- **The brightness-removed variant** was run for full fine-tuning, the linear probe and frozen few-shot episodes, but not for few-shot fine-tuning.
 - **The new-cell-type setting has only two types** (mono, poly), so "base" is one class pair, not many classes as in benchmark few-shot learning. A dataset with many defect types (PVEL-AD, access requested) is needed for that.
 - **Self-supervised pretraining used only ~2,000 images** and one recipe (SimCLR, 100 epochs); a longer or different recipe might do better.
 
@@ -228,6 +230,7 @@ CLIP places images and sentences in the same space, so a sentence such as "an el
    $PY -m src.extract_features --backbones dinov2_vits14 dinov2_vitb14 clip_vitb16   # downloads weights
    $PY -m src.ssl_pretrain --epochs 100           # SimCLR per fold, ~10 min per fold
    $PY -m src.cross_type --features imagenet basetrained ssl dinov2_vitb14 clip_vitb16
+   $PY -m src.fewshot_stats                       # bootstrap tests for few-shot comparisons
    $PY -m src.cross_type_stats                    # bootstrap significance tests
    $PY -m src.name_prior                          # CLIP class-name prior (minutes)
    $PY -m src.analysis                            # tables and figures in results/
