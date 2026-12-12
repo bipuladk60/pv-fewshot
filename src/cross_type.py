@@ -31,6 +31,12 @@ UNLABELLED train+val mean and L2-normalised: "domain-wise CL2N")
                  then logistic regression on real + sampled features
                  (Yang et al., ICLR 2021 "Free Lunch", with a base prior)
   logreg         logistic regression on the K support features
+  map_logreg     MAP logistic regression: a Gaussian prior on the classifier WEIGHTS
+                 centred on the base-type classifier. Minimises
+                   mean log-loss(support) + lam/2 * ||w - w_base||^2
+                 lam -> infinity gives base_only; lam -> 0 gives plain logreg.
+                 Main setting lam = 1 (fixed in advance); 0.1 and 10 reported as
+                 a sensitivity check, never picked on test results.
   triplet_proto  prototypes in a space learned with a triplet loss on base
                  labels (the triplet idea of Wu & Hu, IET CV 2022)
 
@@ -60,6 +66,7 @@ SEED = 0
 KAPPA = 5.0          # prior strength of map_proto, in "pseudo-examples"; fixed in advance
 N_SAMPLED = 100      # sampled features per class for calib_logreg
 DIRECTIONS = (("mono", "poly"), ("poly", "mono"))
+MAP_LAMBDAS = (0.1, 1.0, 10.0)
 
 
 # ----------------------------------------------------------------- geometry
@@ -90,6 +97,25 @@ def scores_from_prototypes(p_def: np.ndarray, p_fun: np.ndarray, query: np.ndarr
 def map_mean(support_mean: np.ndarray, k: int, prior_mean: np.ndarray, kappa: float = KAPPA) -> np.ndarray:
     """Posterior mean of a Gaussian mean with a Gaussian prior worth `kappa` examples."""
     return (k * support_mean + kappa * prior_mean) / (k + kappa)
+
+
+def map_logreg_scores(xs: np.ndarray, ys: np.ndarray, xq: np.ndarray, w0: np.ndarray, b0: float,
+                      lam: float) -> np.ndarray:
+    """MAP logistic regression with prior N(w0, 1/lam) on the weights (bias starts at b0, unpenalised)."""
+    from scipy.optimize import minimize
+
+    sign = 2 * ys - 1
+
+    def loss_grad(theta):
+        w, b = theta[:-1], theta[-1]
+        m = sign * (xs @ w + b)
+        loss = np.logaddexp(0, -m).mean() + 0.5 * lam * ((w - w0) ** 2).sum()
+        g = -sign / (1 + np.exp(m)) / len(ys)
+        return loss, np.append(xs.T @ g + lam * (w - w0), g.sum())
+
+    res = minimize(loss_grad, np.append(w0, b0), jac=True, method="L-BFGS-B", options={"maxiter": 500})
+    w, b = res.x[:-1], res.x[-1]
+    return xq @ w + b
 
 
 # ----------------------------------------------------------------- triplet head
@@ -199,6 +225,7 @@ def run_direction(name: str, x: np.ndarray, tab: pd.DataFrame, split_name: str, 
     # K = 0: base knowledge only
     clf = LogisticRegression(alpha=1.0, max_iter=2000).fit(z[base], yb)
     add("base_only", 0, 0, clf.decision_function(z[query]))
+    w_base, b_base = clf.coef_[0].copy(), float(clf.intercept_[0])
     add("base_only_proto", 0, 0, scores_from_prototypes(mu_b[1], mu_b[0], z[query]))
     add("triplet_base_only", 0, 0, scores_from_prototypes(h_mu_b[1], h_mu_b[0], h[query]))
 
@@ -229,6 +256,9 @@ def run_direction(name: str, x: np.ndarray, tab: pd.DataFrame, split_name: str, 
 
             clf = LogisticRegression(alpha=1.0, max_iter=2000).fit(zs, ys)
             add("logreg", k, ep, clf.decision_function(zq))
+            for lam in MAP_LAMBDAS:
+                tag = "map_logreg" if lam == 1.0 else f"map_logreg_lam{lam:g}"
+                add(tag, k, ep, map_logreg_scores(zs, ys, zq, w_base, b_base, lam))
             if bright is not None:
                 clf = LogisticRegression(alpha=1.0, max_iter=2000).fit(bright[s], ys)
                 add("brightness", k, ep, clf.decision_function(bright[query]))
@@ -251,7 +281,8 @@ def summarize(runs: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--features", nargs="*", default=["imagenet", "basetrained"])
+    ap.add_argument("--features", nargs="*", default=["imagenet", "basetrained"],
+                    help="imagenet, basetrained, ssl, or any saved embedding name (e.g. dinov2_vitb14)")
     ap.add_argument("--episodes", type=int, default=N_EPISODES)
     args = ap.parse_args()
 
@@ -265,6 +296,10 @@ def main() -> None:
             for feat in args.features:
                 if feat == "imagenet":
                     x = load_embeddings("resnet18")
+                elif feat == "ssl":
+                    x = np.load(FEATURE_DIR / f"ssl_fold{fold}.npy")
+                elif feat != "basetrained":
+                    x = load_embeddings(feat)  # e.g. dinov2_vitb14, clip_vitb16
                 else:
                     if x_uint8 is None and not basetrained_path(src, fold).exists():
                         from src.images import load_images
@@ -275,7 +310,11 @@ def main() -> None:
                 print(f"{split_name} {src}->{dst} {feat:12s} done ({time.time() - t0:.0f}s)", flush=True)
 
     runs = pd.DataFrame(rows)
-    runs.to_csv(METRICS_DIR / "cross_type_runs.csv.gz", index=False)
+    out = METRICS_DIR / "cross_type_runs.csv.gz"
+    if out.exists():  # keep earlier feature sets, replace the ones just run
+        old = pd.read_csv(out)
+        runs = pd.concat([old[~old["features"].isin(args.features)], runs], ignore_index=True)
+    runs.to_csv(out, index=False)
     summ = summarize(runs)
     summ.to_csv(METRICS_DIR / "cross_type_summary.csv", index=False)
     piv = summ.pivot_table(index=["direction", "features", "method"], columns="k", values="roc_auc_mean").round(3)

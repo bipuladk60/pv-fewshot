@@ -37,3 +37,17 @@ def test_triplet_head_separates_toy_classes():
     within = np.linalg.norm(h[:100] - h[:100].mean(0), axis=1).mean()
     between = np.linalg.norm(h[:100].mean(0) - h[100:].mean(0))
     assert between > within * 0.5
+
+
+def test_map_logreg_interpolates_between_prior_and_data():
+    from src.cross_type import map_logreg_scores
+    rng = np.random.default_rng(0)
+    xs = rng.normal(size=(10, 3))
+    ys = np.array([1] * 5 + [0] * 5)
+    xq = rng.normal(size=(20, 3))
+    w0, b0 = np.array([1.0, -2.0, 0.5]), 0.0
+    strong = map_logreg_scores(xs, ys, xq, w0, b0, lam=1e6)
+    # very strong prior -> the base classifier's ranking of the queries
+    assert np.corrcoef(strong, xq @ w0)[0, 1] > 0.999
+    weak = map_logreg_scores(xs, ys, xq, w0, b0, lam=1e-3)
+    assert np.corrcoef(weak, xq @ w0)[0, 1] < 0.999
