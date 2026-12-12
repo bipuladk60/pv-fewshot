@@ -20,3 +20,6 @@ results/checkpoints/
 .env
 .DS_Store
 Thumbs.db
+
+# Raw run logs (results are saved as CSV)
+results/metrics/*_log.txt
