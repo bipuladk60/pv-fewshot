@@ -1,4 +1,4 @@
-"""Build the interactive demo page: demo/build/index.html (one self-contained file).
+"""Build the interactive demo website into demo/build/.
 
 The page lets a visitor run the new-cell-type experiment of src/cross_type.py
 live in the browser with the real frozen DINOv2 ViT-B/14 features:
@@ -11,17 +11,25 @@ The browser re-implements the same steps (domain-wise CL2N, prototypes,
 MAP mean, AUC), so it is not a recording. base_only weights are fitted
 here in Python exactly as in src/cross_type.py and exported.
 
-Features are stored as int8 (per-dimension scale) to keep the page small;
-this script checks that the quantised base_only AUC matches the full-precision
-one and prints the largest difference.
+Output (file names carry a content hash, so browsers can cache them safely):
+  index.html            the page (small; it shows at once and then loads the rest)
+  data.<hash>.json      labels, folds, base_only weights, 100-episode averages
+  feats.<hash>.bin      DINOv2 features as int8 with a per-dimension scale
+  sprite.<hash>.webp    every cell as a 56 px thumbnail, 64 per row
+  examples.<hash>.webp  four example cells for the explanation section
+  og.png                link-preview image (copied from demo/og.png)
+
+Features are stored as int8 to keep the download small; this script checks
+that the quantised base_only AUC matches the full-precision one and prints
+the largest difference.
 
 Run from the project root (inside WSL):
   ~/venvs/pv-fewshot/bin/python -m demo.build_demo
 """
-
-import base64
+import hashlib
 import io
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -36,10 +44,12 @@ from src.extract_features import load_embeddings
 from src.images import load_images
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "demo" / "build" / "index.html"
+OUT = ROOT / "demo" / "build"
 TEMPLATE = ROOT / "demo" / "template.html"
-THUMB = 40          # thumbnail size in pixels
+OG_IMAGE = ROOT / "demo" / "og.png"
+THUMB = 56          # thumbnail size in pixels in the sprite (shown at about 44 px)
 COLS = 64           # thumbnails per sprite row
+EXAMPLE = 200       # size of the four example cells
 FEATURES = "dinov2_vitb14"
 
 
@@ -48,15 +58,45 @@ def quantize(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.round(x / scale).astype(np.int8), scale.astype(np.float32)
 
 
-def sprite(images: np.ndarray) -> str:
-    rows = int(np.ceil(len(images) / COLS))
-    sheet = Image.new("L", (COLS * THUMB, rows * THUMB))
-    for i, img in enumerate(images):
-        t = Image.fromarray(img).resize((THUMB, THUMB), Image.LANCZOS)
-        sheet.paste(t, ((i % COLS) * THUMB, (i // COLS) * THUMB))
+def webp(img: Image.Image, quality: int = 70) -> bytes:
     buf = io.BytesIO()
-    sheet.save(buf, "JPEG", quality=82, optimize=True)
-    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    img.save(buf, "WEBP", quality=quality, method=6)
+    return buf.getvalue()
+
+
+def sprite(images: np.ndarray, size: int = THUMB, cols: int = COLS) -> bytes:
+    rows = int(np.ceil(len(images) / cols))
+    sheet = Image.new("L", (cols * size, rows * size))
+    for i, img in enumerate(images):
+        t = Image.fromarray(img).resize((size, size), Image.LANCZOS)
+        sheet.paste(t, ((i % cols) * size, (i // cols) * size))
+    return webp(sheet)
+
+
+def example_cells(typ: np.ndarray, proba: np.ndarray) -> list[int]:
+    """One functional and one certainly-defective cell of each type (first in file order)."""
+    pick = []
+    for t in ("mono", "poly"):
+        for p in (0.0, 1.0):
+            pick.append(int(np.flatnonzero((typ == t) & (proba == p))[EXAMPLE_RANK[t, p]]))
+    return pick
+
+
+# which match to take for each (type, probability); chosen by eye for clearly visible examples
+EXAMPLE_RANK = {("mono", 0.0): 4, ("mono", 1.0): 5, ("poly", 0.0): 4, ("poly", 1.0): 2}
+
+
+def strip(images: np.ndarray, idx: list[int]) -> bytes:
+    sheet = Image.new("L", (len(idx) * EXAMPLE, EXAMPLE))
+    for j, i in enumerate(idx):
+        sheet.paste(Image.fromarray(images[i]).resize((EXAMPLE, EXAMPLE), Image.LANCZOS), (j * EXAMPLE, 0))
+    return webp(sheet, quality=80)
+
+
+def write_hashed(name: str, ext: str, payload: bytes) -> str:
+    fname = f"{name}.{hashlib.sha256(payload).hexdigest()[:10]}.{ext}"
+    (OUT / fname).write_bytes(payload)
+    return fname
 
 
 def main() -> None:
@@ -99,20 +139,37 @@ def main() -> None:
     print(f"largest |page - full precision| base_only AUC difference: {worst:.4f}")
 
     imgs = load_images(tab["path"])
+    proba = tab["proba"].to_numpy()
+    ex = example_cells(typ, proba)
+    print("example cells:", ex)
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.iterdir():
+        if old.is_file():
+            old.unlink()
+    files = {
+        "feats": write_hashed("feats", "bin", q.tobytes()),
+        "sprite": write_hashed("sprite", "webp", sprite(imgs)),
+        "examples": write_hashed("examples", "webp", strip(imgs, ex)),
+    }
     data = {
         "n": len(tab), "d": x.shape[1], "thumb": THUMB, "cols": COLS, "kappa": KAPPA,
         "type": (typ == "poly").astype(int).tolist(), "y": y.tolist(),
         "proba": tab["proba"].round(3).tolist(), "fold": fold.tolist(),
         "scale": np.round(scale, 8).tolist(),
-        "feats": base64.b64encode(q.tobytes()).decode(),
-        "models": models, "ref": ref,
+        "models": models, "ref": ref, "files": files,
     }
+    files["data"] = write_hashed("data", "json", json.dumps(data, separators=(",", ":")).encode())
     html = TEMPLATE.read_text(encoding="utf-8")
-    html = html.replace("/*__DATA__*/null", json.dumps(data, separators=(",", ":")))
-    html = html.replace("__SPRITE__", sprite(imgs))
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(html, encoding="utf-8")
-    print(f"wrote {OUT} ({OUT.stat().st_size / 1e6:.1f} MB)")
+    rows = int(np.ceil(len(tab) / COLS))
+    html = html.replace("__SPRITE_SIZE__", f"{COLS * 100}% {rows * 100}%")
+    for key, fname in files.items():
+        html = html.replace(f"__{key.upper()}__", fname)
+    (OUT / "index.html").write_text(html, encoding="utf-8")
+    if OG_IMAGE.exists():
+        shutil.copy(OG_IMAGE, OUT / "og.png")
+    for f in sorted(OUT.iterdir()):
+        print(f"  {f.name:32s} {f.stat().st_size / 1e3:8.0f} KB")
 
 
 if __name__ == "__main__":

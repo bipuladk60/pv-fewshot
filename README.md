@@ -217,7 +217,9 @@ To check that our implementation of the lab's ideas is correct, we reproduced **
 
 Live page: https://bipuladk60.github.io/pv-fewshot-demo/ (built from this folder and published from the public repo `bipuladk60/pv-fewshot-demo`; the page asks search engines not to list it).
 
-`python -m demo.build_demo` writes one self-contained page, `demo/build/index.html`, that runs the new-cell-type experiment of section 5 live in the browser with the real DINOv2 features. You pick a test fold, a direction and K, draw K labelled cells, and see the ROC AUC of the base-type classifier, prototypes and MAP prototypes, plus the test cells ranked by suspicion. The page reimplements the same steps in JavaScript. Features are stored at 8-bit precision, which changes the base-only AUC by at most 0.0003 (checked by the build script). Red ticks show the 100-episode averages, so a lucky single draw is not mistaken for the typical result. The page embeds ELPV thumbnails, so it carries the dataset's CC BY-NC-SA 4.0 licence.
+`python -m demo.build_demo` builds the site into `demo/build/`: a small `index.html` that shows at once, plus the data it loads (labels and base-type weights as JSON, int8 features, a WebP sprite of all cell thumbnails; file names carry a content hash so browsers can cache them). The page runs the new-cell-type experiment of section 5 live in the browser with the real DINOv2 features. You pick a test fold, a direction and K, draw K labelled cells, and see the ROC AUC of the base-type classifier, prototypes and MAP prototypes, plus the test cells ranked by suspicion. The page reimplements the same steps in JavaScript. Features are stored at 8-bit precision, which changes the base-only AUC by at most 0.0003 (checked by the build script). Red ticks show the 100-episode averages, so a lucky single draw is not mistaken for the typical result. The settings are kept in the link (for example `#d=mono-poly&f=0&k=20&s=7&r=proto`), so a view can be shared. The page embeds ELPV thumbnails, so it carries the dataset's CC BY-NC-SA 4.0 licence.
+
+To publish: copy the contents of `demo/build/` into the `pv-fewshot-demo` repository (replacing its old files) and push; GitHub Pages serves it.
 
 ## Limitations
 
@@ -248,7 +250,7 @@ Live page: https://bipuladk60.github.io/pv-fewshot-demo/ (built from this folder
 3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
    $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
-   $PY -m pytest                                  # 68 tests
+   $PY -m pytest                                  # 70 tests
    $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
    $PY -m src.extract_features                    # frozen CNN features (< 1 min)
    $PY -m src.run_linear_probe                    # linear probe
@@ -264,7 +266,7 @@ Live page: https://bipuladk60.github.io/pv-fewshot-demo/ (built from this folder
    $PY -m src.cross_type_stats                    # bootstrap significance tests
    $PY -m src.name_prior                          # CLIP class-name prior (minutes)
    $PY -m src.analysis                            # tables and figures in results/
-   $PY -m demo.build_demo                         # interactive page: demo/build/index.html
+   $PY -m demo.build_demo                         # interactive site: demo/build/
    # Benchmark reproduction (CIFAR-FS; images from the archive learn2learn uses, Zenodo record 7978538):
    #   curl -L -o data/raw/cifarfs_zenodo/cifar100.zip https://zenodo.org/record/7978538/files/cifar100.zip
    #   unzip -q data/raw/cifarfs_zenodo/cifar100.zip -d data/raw/cifarfs_zenodo
