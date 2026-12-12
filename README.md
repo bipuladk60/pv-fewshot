@@ -126,7 +126,7 @@ Linear probe (frozen features + logistic regression), block split, mean ± std o
 |---|---|---|
 | ImageNet ResNet-18 | 0.818 ± 0.097 | 0.923 |
 | SimCLR on our EL images (from ImageNet ResNet-18) | 0.789 ± 0.099 | – |
-| CLIP ViT-B/16 | 0.878 ± 0.066 | 0.954 |
+| CLIP ViT-B/16 | 0.882 ± 0.068 | 0.942 |
 | DINOv2 ViT-S/14 | 0.870 ± 0.082 | 0.936 |
 | **DINOv2 ViT-B/14** | **0.888 ± 0.058** | 0.947 |
 | (for reference) fine-tuned ResNet-18 | 0.850 ± 0.099 | 0.943 |
@@ -155,13 +155,14 @@ ROC AUC on the new type, DINOv2 ViT-B features:
 What this shows:
 - **Borrowing from the known cell type (the MAP idea) helps a lot when labels are scarce.** MAP prototypes beat plain prototypes by up to +0.14 (DINOv2, poly → mono, K = 1). The same holds on ResNet-18 features fine-tuned on the base type (+0.12 at K = 1, all 5 folds; bootstrap 95% CI excludes 0). As MAP theory predicts, the gain shrinks as K grows.
 - **With strong features, the classifier learned on the other cell type, with zero new labels, beats every few-shot method that only uses the new labels** (+0.21 to +0.23 AUC over prototypes at K = 1, significant in both directions) and the brightness rule (+0.19 to +0.27 at K = 1).
-- **A few new labels then add only a little**: MAP logistic regression (λ = 0.1) improves the transferred classifier by +0.009 to +0.018 for mono → poly (K = 2–20, significant), and not at all for poly → mono.
+- **A few new labels then add only a little**: MAP logistic regression (λ = 0.1) improves the transferred classifier by +0.009 to +0.018 for mono → poly (K = 2–20, significant; on CLIP features +0.010 to +0.016 at K = 5–20), and not at all for poly → mono.
 - The result depends on the features: with ImageNet ResNet-18 the transferred classifier is weak (0.62–0.68), and the MAP prior helps only through prototypes.
 
 **Ideas that did not help, or helped only sometimes** (reported because negative results matter):
 - **Triplet-loss projection head** (Hu's IET CV 2022 idea, trained on the base type): **it depends on the features.**
   - On ResNet-18 features (ImageNet, base-trained, SimCLR) it is *worse* than plain prototypes; on base-trained features significantly so at every K in both directions (−0.04 to −0.19).
-  - On strong features it *helps*: DINOv2 poly → mono +0.11 at K = 1–2 (5 of 5 folds), CLIP +0.05 to +0.09 at K = 1–2 in both directions (significant). DINOv2 mono → poly shows no significant change.
+  - On DINOv2 it *helps* for poly → mono: +0.11 at K = 1–2 (5 of 5 folds, significant). DINOv2 mono → poly shows no significant change.
+  - On CLIP it does not help: no significant change for mono → poly, and significantly *worse* for poly → mono at K ≥ 2 (−0.06 to −0.07). (An earlier version reported a CLIP gain; that came from CLIP features computed with the wrong activation function, see the progress log for 2026-12-12.)
   - It still stays below simply transferring the base-type classifier (DINOv2: −0.12 at K = 1 for poly → mono, −0.10 to −0.21 for mono → poly). It fits the base type too closely and does not transfer.
 - **Median prototypes** instead of means: no gain (−0.002 to −0.007). The support sets apparently contain no strong outliers.
 - **MAP logistic regression strength:** λ = 1 (fixed in advance) is almost identical to the base classifier alone; λ = 0.1 lets the new labels matter a little. λ was not tuned on test results; both are reported.
@@ -194,7 +195,7 @@ What this shows:
 3. Run everything from the project root (`PY=~/venvs/pv-fewshot/bin/python`). Times are for one RTX 5060 laptop GPU.
    ```
    $PY -m src.make_splits                         # splits/block.csv, splits/random.csv
-   $PY -m pytest                                  # 56 tests
+   $PY -m pytest                                  # 57 tests
    $PY -m src.run_baselines                       # hand-crafted baselines (minutes)
    $PY -m src.extract_features                    # frozen CNN features (< 1 min)
    $PY -m src.run_linear_probe                    # linear probe
