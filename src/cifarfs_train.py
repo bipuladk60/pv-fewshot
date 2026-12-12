@@ -143,13 +143,27 @@ def val_accuracy(feats: np.ndarray, y: np.ndarray, n_runs: int = 500, seed: int 
     return float((pred == lab[:, 5:]).float().mean())
 
 
+def save_features(model: ResNet12) -> None:
+    """Load the best (validation-selected) weights and save features of every split."""
+    model.load_state_dict(torch.load(OUT / "cifarfs_resnet12.pt"))
+    for split in ("train", "val", "test"):
+        x, _, _ = load_split(split)
+        np.save(OUT / f"cifarfs_feats_{split}.npy", embed(model, x))
+    print("features saved", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--batch", type=int, default=128)
     ap.add_argument("--lr", type=float, default=0.05)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--extract-only", action="store_true",
+                    help="skip training; load the saved best weights and only write the features")
     args = ap.parse_args()
+    if args.extract_only:
+        save_features(ResNet12().cuda())
+        return
 
     torch.manual_seed(args.seed)
     g = torch.Generator(device="cuda").manual_seed(args.seed)
@@ -197,11 +211,8 @@ def main() -> None:
         print(row, flush=True)
         pd.DataFrame(log).to_csv(METRICS / "cifarfs_train_log.csv", index=False)
 
-    model.load_state_dict(torch.load(OUT / "cifarfs_resnet12.pt"))
-    for split in ("train", "val", "test"):
-        x, _, _ = load_split(split)
-        np.save(OUT / f"cifarfs_feats_{split}.npy", embed(model, x))
-    print(f"best val 1-shot NCM accuracy {best:.4f}; features saved", flush=True)
+    print(f"best val 1-shot NCM accuracy {best:.4f}", flush=True)
+    save_features(model)
 
 
 if __name__ == "__main__":
