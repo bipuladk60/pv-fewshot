@@ -3,116 +3,276 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Few-shot solar-cell defect detection: demo</title>
+<title>Few-shot solar-cell defect detection: interactive demo</title>
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="Interactive demo: few-shot detection of defective solar cells in electroluminescence images when moving to a new cell type.">
+<meta name="description" content="Interactive demo: a defect detector trained on one solar-cell type is moved to another type with only a few labelled cells. Runs live in the browser on real DINOv2 features of the ELPV electroluminescence images.">
 <meta name="author" content="Bipul Adhikari">
-<meta name="claude:search" content="An interactive demo of few-shot solar-cell defect detection on electroluminescence images. Pick a test fold, a direction between monocrystalline and polycrystalline cells and a number of labelled examples, draw a random support set and watch three methods' ROC AUC and the ranked test cells update live. Dark, darkroom-style page with cell thumbnails and simple bars.">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Teaching a defect detector a new solar-cell type">
+<meta property="og:description" content="Few-shot detection of defective solar cells in electroluminescence images. Interactive demo with real DINOv2 features.">
+<meta property="og:image" content="https://bipuladk60.github.io/pv-fewshot-demo/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0d10'/%3E%3Crect x='6' y='6' width='20' height='20' rx='2' fill='%23c9d1db'/%3E%3Cpath d='M6 13h20M6 19h20' stroke='%230b0d10' stroke-width='1.5'/%3E%3Cpath d='M9 24l9-12' stroke='%23ff5a4e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="__DATA__" as="fetch" crossorigin>
+<link rel="preload" href="__FEATS__" as="fetch" crossorigin>
+<link rel="preload" href="__SPRITE__" as="image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0c0f14);--ink:light-dark(#10141a,#e8ecf1);--mute:light-dark(#525c69,#9aa4b2);
---panel:light-dark(#f1f4f7,#151a22);--line:light-dark(#d5dbe2,#262e3a);
---def:light-dark(#c1121f,#ff6b5b);--fun:light-dark(#0b4f8a,#8fb8de);--bar:light-dark(#9aa4b2,#4a5566);--acc:light-dark(#10141a,#f2f5f8)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+--bg:light-dark(#ffffff,#0b0d10);--ink:light-dark(#0f1419,#e9edf2);--mute:light-dark(#566170,#97a3b2);
+--panel:light-dark(#f4f6f8,#12161c);--panel2:light-dark(#e9edf1,#1a2029);--line:light-dark(#dde2e8,#242c37);
+--def:light-dark(#d1242f,#ff5a4e);--fun:light-dark(#1f5f99,#86b6e6);--bar:light-dark(#b4bdc8,#3d4757);--sel:light-dark(#0f1419,#e9edf2);
+--s:44px;--r:12px}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-h1{font:600 clamp(32px,4.6vw,50px)/1.05 "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;margin:0 0 12px;max-width:22ch}
-h2{font-size:20px;margin:0 0 10px}
+html{scroll-padding-top:72px}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--mute)}
+a:hover{text-decoration-color:currentColor}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+h1,h2,h3{margin:0;font-weight:600}
+h1{font:600 clamp(32px,4.2vw,52px)/1.05 "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;letter-spacing:-.01em;max-width:18ch}
+h2{font:600 clamp(24px,2.6vw,32px)/1.15 "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;margin-bottom:12px}
+h3{font-size:17px;margin-bottom:6px}
 p{margin:0 0 12px;max-width:68ch}
-.lede{color:var(--mute);font-size:17px}
-header.band{padding-bottom:12px}
-.app{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;align-items:start}
-@media(max-width:820px){.app{grid-template-columns:minmax(0,1fr)}}
-.ctl{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
-label{display:block;font-size:14px;color:var(--mute);margin:10px 0 6px}
-.seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button,button.go{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
-button.go{width:100%;margin-top:16px;background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
-button:focus-visible{outline:3px solid var(--fun);outline-offset:2px}
-.small{font-size:13px;color:var(--mute)}
-.t{width:40px;height:40px;background-image:var(--sprite);background-repeat:no-repeat;border-radius:3px;position:relative;flex:none}
-.t i{position:absolute;right:1px;bottom:1px;font:600 11px/1 "IBM Plex Sans",sans-serif;font-style:normal;padding:2px 3px;border-radius:3px;background:var(--bg)}
-.t.d i{color:var(--def)}.t.f i{color:var(--fun)}
-.t.d{box-shadow:0 0 0 2px var(--def)}
-.sup{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.res .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.4em;gap:10px;align-items:center;margin:8px 0}
-.res .name{font-weight:500}.res .name span{display:block;font-size:13px;color:var(--mute);font-weight:400;line-height:1.3}
-.track{position:relative;height:22px;background:var(--panel);border-radius:4px}
-.fill{position:absolute;inset:0 auto 0 0;background:var(--bar);border-radius:0 4px 4px 0}
-.row.sel .fill{background:var(--acc)}
-.tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--def)}
-.val{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
-.axis{display:flex;justify-content:space-between;margin-left:calc(8.5em + 10px);margin-right:calc(3.4em + 10px);font-size:13px;color:var(--mute)}
-.grid{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
-.cut{flex-basis:100%;height:0;border-top:2px dashed var(--mute);margin:4px 0}
-.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px}
-.three h3{margin:0 0 6px;font-size:17px}
-footer{border-top:1px solid var(--line)}
-a{color:var(--fun)}
-@media(prefers-reduced-motion:no-preference){.fill{transition:width .35s ease}}
+.mute{color:var(--mute)}
+.small{font-size:14px;color:var(--mute)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--fun);outline-offset:2px}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:20px;height:56px}
+.brand{font-weight:600;text-decoration:none;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.brand svg{flex:none}
+.top nav{margin-left:auto;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.top nav a{text-decoration:none;color:var(--mute);font-size:15px;padding:8px 10px;border-radius:8px;white-space:nowrap}
+.top nav a:hover{color:var(--ink);background:var(--panel)}
+@media(max-width:560px){.brand span{display:none}}
+
+/* hero */
+.hero{padding-block:clamp(28px,5vw,64px) 24px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px 56px;align-items:center}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.lede{font-size:clamp(17px,1.5vw,19px);color:var(--mute);margin-top:16px;max-width:62ch}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:18px;font-size:14px;color:var(--mute);padding:0;list-style:none}
+.facts b{color:var(--ink);font-weight:600}
+
+/* demo card */
+.demo{border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
+.tools{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;padding:18px 20px;border-bottom:1px solid var(--line)}
+.ctl>span{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
+.rankby{display:flex;align-items:center;gap:10px}.rankby>span{margin:0}
+.seg{display:inline-flex;background:var(--panel2);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{min-height:38px;min-width:38px;padding:0 12px;border:0;border-radius:8px;background:none;cursor:pointer;font-size:15px;color:var(--mute);transition:background .15s,color .15s}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-checked=true]{background:var(--bg);color:var(--ink);font-weight:500;box-shadow:0 1px 2px rgb(0 0 0/.18),0 0 0 1px var(--line)}
+.draw{margin-left:auto;display:flex;align-items:center;gap:10px}
+.go{min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--sel);color:var(--bg);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .1s}
+.go:active{transform:scale(.97)}
+.go:disabled{opacity:.5;cursor:default}
+kbd{font:500 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:3px 5px;color:var(--mute);background:var(--bg)}
+@media(max-width:720px){.draw{margin-left:0;width:100%}.draw .go{flex:1;justify-content:center}.draw kbd{display:none}}
+.body{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0}
+.body>section{padding:20px}
+.body>section+section{border-left:1px solid var(--line)}
+@media(max-width:860px){.body{grid-template-columns:minmax(0,1fr)}.body>section+section{border-left:0;border-top:1px solid var(--line)}}
+.hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.hd h3{margin:0}
+.supgrp{margin-bottom:12px}
+.supgrp>span{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-bottom:6px}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}
+.dot.d{box-shadow:inset 0 0 0 2px var(--def)}.dot.f{box-shadow:inset 0 0 0 2px var(--line);background:var(--panel2)}
+.thumbs{display:flex;flex-wrap:wrap;gap:5px}
+
+/* thumbnails from the sprite sheet */
+.t{width:var(--s);height:var(--s);border-radius:4px;flex:none;position:relative;background-color:var(--panel2);background-image:url(__SPRITE__);background-repeat:no-repeat;background-size:__SPRITE_SIZE__}
+.t.d::after{content:"";position:absolute;inset:0;border-radius:4px;box-shadow:inset 0 0 0 2px var(--def)}
+@media(max-width:600px){:root{--s:36px}}
+
+/* AUC bars */
+.bars{display:grid;gap:6px}
+.brow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.2em;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:8px;cursor:pointer}
+.brow:hover{background:var(--panel2)}
+.brow b{display:block;font-weight:500}.brow small{display:block;font-size:13px;color:var(--mute);line-height:1.3}
+.track{position:relative;height:14px;background:var(--panel2);border-radius:7px}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--bar);border-radius:7px}
+.brow[aria-pressed=true] .fill{background:var(--sel)}
+.tick{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:var(--def)}
+.val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:18px;line-height:1.1}
+.val small{font-weight:400;font-size:12px}
+.axis{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.2em;gap:12px;padding-inline:8px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.axis div{display:flex;justify-content:space-between}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mute);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{display:inline-block;width:3px;height:14px;border-radius:2px;background:var(--def)}
+.key em{display:inline-block;width:18px;height:8px;border-radius:4px;background:var(--sel);font-style:normal}
+@media(max-width:600px){.brow,.axis{grid-template-columns:7.4em minmax(0,1fr) 3.6em;gap:8px}}
+
+/* ranking */
+.rank{padding:20px;border-top:1px solid var(--line)}
+.stat{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin:4px 0 14px}
+.big{font:600 clamp(30px,3.4vw,40px)/1 "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;font-variant-numeric:tabular-nums}
+.big small{font-size:.5em;color:var(--mute);font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(var(--c,20),minmax(0,1fr));gap:4px;min-height:200px}
+.grid .t{width:100%;height:auto;aspect-ratio:1}
+.cut{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:6px 0;font-size:12px;color:var(--mute)}
+.cut::before,.cut::after{content:"";height:0;border-top:2px dashed var(--mute);flex:1}
+.cut::before{flex:0 0 12px}
+
+/* loading */
+.load{padding:48px 20px;text-align:center}
+.load p{margin:0 auto 12px}
+.pbar{height:6px;max-width:320px;margin:0 auto;background:var(--panel2);border-radius:3px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:var(--sel);transition:width .2s}
+[hidden]{display:none!important}
+
+/* sections */
+.sec{padding-block:clamp(48px,7vw,88px)}
+.sec+.sec{border-top:1px solid var(--line)}
+.cells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:440px;width:100%;justify-self:end}
+@media(max-width:900px){.cells{grid-template-columns:repeat(4,minmax(0,1fr));justify-self:start;max-width:640px}}
+.cells figure{margin:0}
+.cells .img{aspect-ratio:1;border-radius:8px;background:var(--panel2) url(__EXAMPLES__) no-repeat;background-size:400% 100%}
+.cells figcaption{font-size:13px;margin-top:6px;line-height:1.35}
+.cells figcaption b{font-weight:500;display:block}
+@media(max-width:600px){.cells{gap:8px}.cells figcaption .mute{display:none}}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px;margin-top:28px}
+.cols p{color:var(--mute)}
+.find{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 32px;margin-top:32px}
+@media(max-width:1060px){.find{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.find{grid-template-columns:minmax(0,1fr)}}
+.find .big{display:block;margin-bottom:8px}
+.find p{color:var(--mute);font-size:15px}
+.find h3{font-size:16px}
+.neg{margin-top:44px;padding:20px 22px;border-radius:var(--r);background:var(--panel)}
+.neg ul{margin:8px 0 0;padding-left:20px;color:var(--mute)}
+.neg li{margin:6px 0;max-width:90ch}
+footer{border-top:1px solid var(--line);padding-block:40px 56px;font-size:14px;color:var(--mute)}
+footer p{max-width:90ch}
+footer .who{color:var(--ink);font-weight:500}
 </style>
 </head>
 <body>
-<header class="band"><div class="wrap">
-<h1>Teaching a defect detector a new solar-cell type</h1>
-<p class="lede">A detector has learned one type of solar cell. Now it must handle the other type, and you can label only a few cells. Draw a few labelled cells of the new type and compare three ways to use them. Everything is computed live in your browser from real DINOv2 features of the ELPV electroluminescence images.</p>
+<header class="top"><div class="wrap">
+<a class="brand" href="#"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="currentColor" opacity=".12"/><rect x="6" y="6" width="20" height="20" rx="2" fill="currentColor" opacity=".55"/><path d="M9 24l9-12" stroke="var(--def)" stroke-width="2.5" stroke-linecap="round"/></svg><span>Few-shot PV defect detection</span></a>
+<nav aria-label="Sections"><a href="#demo">Demo</a><a href="#method">How it works</a><a href="#findings">Findings</a><a href="#about">About</a></nav>
 </div></header>
 
-<main class="band" style="padding-top:8px"><div class="wrap app">
-<section class="ctl" aria-label="Controls">
-<label>Direction (learned type → new type)</label>
-<div class="seg" id="dir"></div>
-<label>Test fold (a group of whole modules held out)</label>
-<div class="seg" id="fold"></div>
-<label>Labelled cells of the new type, per class (K)</label>
-<div class="seg" id="k"></div>
-<button class="go" id="draw">Draw new examples</button>
-<p class="small" id="seedline" style="margin-top:8px"></p>
-<label>Your K defective (D) and K functional (F) cells</label>
-<div class="sup" id="sup"></div>
-</section>
+<main>
+<div class="wrap hero"><div class="herotext">
+<h1>Teaching a defect detector a new <span style="white-space:nowrap">solar-cell</span> type</h1>
+<p class="lede">A detector has learned one type of solar cell. Now it must judge the other type, and only a few cells of that type are labelled. Draw a few labelled cells and compare three ways to use them. Everything runs live in your browser on real features of electroluminescence images.</p>
+<ul class="facts"><li><b>2,624</b> cell images</li><li><b>44</b> PV modules</li><li><b>2</b> cell types</li><li>Frozen <b>DINOv2 ViT-B/14</b> features</li></ul>
+</div>
+<div class="cells" aria-label="Example cells">
+<figure><div class="img" style="background-position:0 0" role="img" aria-label="Functional mono cell"></div><figcaption><b>Mono, functional</b><span class="mute">smooth, even glow</span></figcaption></figure>
+<figure><div class="img" style="background-position:33.333% 0" role="img" aria-label="Defective mono cell"></div><figcaption><b>Mono, defective</b><span class="mute">dark, inactive area</span></figcaption></figure>
+<figure><div class="img" style="background-position:66.667% 0" role="img" aria-label="Functional poly cell"></div><figcaption><b>Poly, functional</b><span class="mute">grainy crystal texture</span></figcaption></figure>
+<figure><div class="img" style="background-position:100% 0" role="img" aria-label="Defective poly cell"></div><figcaption><b>Poly, defective</b><span class="mute">dark crack mark</span></figcaption></figure>
+</div>
+</div>
 
-<section class="res" aria-label="Results">
-<h2>How well each method ranks the held-out cells</h2>
-<p class="small">ROC AUC on every new-type cell of the test fold: 0.5 is a coin flip, 1.0 is perfect. The red tick is the average over 100 random draws in our experiments.</p>
-<div id="bars"></div>
-<div class="axis"><span>0.5</span><span>0.75</span><span>1.0</span></div>
-<h2 style="margin-top:22px" id="ranktitle"></h2>
-<p class="small" id="rankline"></p>
-<div class="grid" id="grid"></div>
-</section>
-</div></main>
+<div class="wrap" id="demo">
+<div class="demo">
+<div class="tools" aria-label="Experiment settings">
+<div class="ctl"><span id="l-dir">Learned type → new type</span><div class="seg" id="dir" aria-labelledby="l-dir"></div></div>
+<div class="ctl"><span id="l-fold">Test fold</span><div class="seg" id="fold" aria-labelledby="l-fold"></div></div>
+<div class="ctl"><span id="l-k">Labelled cells per class (K)</span><div class="seg" id="k" aria-labelledby="l-k"></div></div>
+<div class="draw"><button class="go" id="draw" type="button" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12 1.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>New draw</button><kbd title="Keyboard shortcut">R</kbd></div>
+</div>
 
-<section class="band" style="background:var(--panel)"><div class="wrap three">
-<div><h3>Base only</h3><p>Uses none of your labels. A logistic-regression detector is trained on all labelled cells of the other type. Each type's features are first centred on that type's own average, which needs no labels.</p></div>
-<div><h3>Prototypes</h3><p>Uses only your labels. It averages your K defective cells and your K functional cells, then calls a test cell defective if it is closer to the defective average.</p></div>
+<div class="load" id="load"><p id="loadmsg">Loading the image features…</p><div class="pbar"><i id="pbar"></i></div><p class="small" id="loadsub" style="margin-top:10px"></p></div>
+
+<div id="app" hidden>
+<div class="body">
+<section aria-labelledby="h-sup">
+<div class="hd"><h3 id="h-sup">Your labelled cells</h3><span class="small" id="drawno"></span></div>
+<div class="supgrp"><span><i class="dot d"></i>Defective</span><div class="thumbs" id="pos"></div></div>
+<div class="supgrp"><span><i class="dot f"></i>Functional</span><div class="thumbs" id="neg"></div></div>
+<p class="small" id="poolline" style="margin:0"></p>
+</section>
+<section aria-labelledby="h-auc">
+<div class="hd"><h3 id="h-auc">How well each method ranks the test cells</h3><span class="small">ROC AUC</span></div>
+<div class="bars" id="bars"></div>
+<div class="axis" aria-hidden="true"><span></span><div><span>0.5 coin flip</span><span>0.75</span><span>1.0</span></div><span></span></div>
+<div class="key"><span><i></i>average over 100 random draws</span><span><em></em>method used for the ranking below</span></div>
+</section>
+</div>
+
+<div class="rank">
+<div class="hd"><h3 id="ranktitle">Test cells, most suspicious first</h3>
+<div class="ctl rankby"><span id="l-rank">Rank by</span><div class="seg" id="rank" aria-labelledby="l-rank"></div></div></div>
+<div class="stat"><div><span class="big" id="hit"></span><div class="small" id="hitline"></div></div><div><span class="big" id="rnd"></span><div class="small">a random order would find about this many</div></div></div>
+<div class="grid" id="grid" role="img"></div>
+<div class="key"><span><i class="dot d"></i>truly defective (expert label)</span><span><i class="dot f"></i>functional</span><span>Hover a cell for its details.</span></div>
+</div>
+</div>
+</div>
+</div>
+
+<section class="sec" id="method"><div class="wrap">
+<h2>How it works</h2>
+<p class="mute">Electroluminescence (EL) imaging makes a solar cell glow, so cracks and broken areas show up dark. Mono and poly cells look very different: mono cells are smooth, poly cells have a grainy crystal texture. The example cells at the top show both types. A detector trained on one type does not automatically work on the other, and labelling a new type takes experts.</p>
+<div class="cols">
+<div><h3>Base only</h3><p>Uses none of your labels. A logistic-regression detector is trained on all labelled cells of the other type. Each type's features are first centred on that type's own average, which needs no labels. Its score is the same for every draw.</p></div>
+<div><h3>Prototypes</h3><p>Uses only your labels. It averages your K defective cells and your K functional cells, then scores a test cell by how much closer it is to the defective average.</p></div>
 <div><h3>MAP prototypes</h3><p>Uses both. Each average is pulled toward the other type's class average, as if that average were worth 5 extra examples. With few labels the prior dominates; with many, your labels win.</p></div>
+</div>
+<p class="small" style="margin-top:24px">Folds are whole modules (60 cells each, held out together), so a test cell never shares a module with a labelled cell. Single draws vary a lot, which is why the red ticks show the average over 100 draws from the full experiments.</p>
 </div></section>
 
-<footer class="band"><div class="wrap">
-<p class="small">Features are frozen DINOv2 ViT-B/14 embeddings, stored at 8-bit precision. This changes the base-only AUC by at most 0.0003 (checked by the build script). Folds are groups of 60 cells (one module), so test cells never share a module with training cells. Single draws vary a lot; the red ticks show the averages.</p>
-<p class="small">Images: ELPV dataset, Buerhop-Lutz et al. (2018) and Deitsch et al. (2019, 2021), licensed <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. This demo is non-commercial and shared under the same licence.</p>
-<p class="small">Bipul Adhikari, University of Southern Mississippi. Pilot project, December 2026.</p>
+<section class="sec" id="findings"><div class="wrap">
+<h2>What the full experiments found</h2>
+<p class="mute">ROC AUC, mean over 5 module-wise folds. "Significant" means a hierarchical bootstrap 95% interval that excludes zero.</p>
+<div class="find">
+<div><span class="big">0.905 <small>/ 0.820</small></span><h3>Zero new labels already works well</h3><p>A DINOv2 classifier trained only on the other cell type reaches this ROC AUC on the new type (poly → mono / mono → poly). That beats every method that uses only 1 new label per class, by +0.21 to +0.23 over prototypes (significant in both directions).</p></div>
+<div><span class="big">+0.14</span><h3>The MAP prior helps when labels are scarce</h3><p>Pulling prototypes toward the other type's class means beats plain prototypes by up to +0.14 AUC (DINOv2, poly → mono, K = 1). As theory predicts, the gain shrinks as K grows.</p></div>
+<div><span class="big">0.753</span><h3>Brightness alone is a strong baseline</h3><p>Defective cells are darker on average. With 1 or 2 labels per class, this single number beats DINOv2 features (significant). DINOv2 pulls clearly ahead only with more labels: +0.09 at K = 50, also significant. 0.753 is its score with all labels.</p></div>
+<div><span class="big">+0.035 <small>to +0.134</small></span><h3>Honest splits matter</h3><p>Splitting cells at random, so that cells from one module land in both training and test, inflates ROC AUC by this much (depending on the method) compared with holding out whole modules.</p></div>
+</div>
+<div class="neg">
+<h3>What did not help</h3>
+<ul>
+<li>A triplet-loss projection head helped only on DINOv2 features for poly → mono. It was worse than plain prototypes on ResNet-18 features, and on CLIP features for poly → mono.</li>
+<li>Median prototypes instead of means: no gain.</li>
+<li>PT+MAP, reproduced on the CIFAR-FS benchmark (+13 points over its baseline at 1-shot), drops below that baseline when classes are imbalanced, which is the normal case for defect data.</li>
+</ul>
+</div>
+</div></section>
+</main>
+
+<footer id="about"><div class="wrap">
+<p class="who">Bipul Adhikari, University of Southern Mississippi. Pilot project, December 2026.</p>
+<p>Images: ELPV dataset. Buerhop-Lutz et al., "A Benchmark for Visual Identification of Defective Solar Cells in Electroluminescence Imagery", EU PVSEC 2018; Deitsch et al., Solar Energy 185 (2019) and Machine Vision and Applications 32 (2021). Licensed <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>; this page is non-commercial and shared under the same licence.</p>
+<p>Features: frozen DINOv2 ViT-B/14, stored at 8-bit precision for this page. That changes the base-only ROC AUC by at most 0.0003 compared with full precision (checked when the page is built). Labels: a cell counts as defective if the experts' defect probability is at least 0.5.</p>
 </div></footer>
 
 <script>
 {
-const D=/*__DATA__*/null;
-document.documentElement.style.setProperty('--sprite','url(__SPRITE__)');
-const n=D.n,d=D.d,T=D.thumb;
-const raw=Uint8Array.from(atob(D.feats),c=>c.charCodeAt(0));
-const X=new Float32Array(n*d);
-for(let i=0;i<n*d;i++){const v=raw[i];X[i]=(v>127?v-256:v)*D.scale[i%d]}
-const st={dir:'poly->mono',fold:2,k:5,seed:1,rank:'map_proto'};
+const $=id=>document.getElementById(id);
+const DATA_URL='__DATA__';
 const DIRS=['mono->poly','poly->mono'],FOLDS=[0,1,2,3,4],KS=[1,2,5,10,20];
-const METHODS=[['base_only','Base only','0 new labels'],['proto','Prototypes','your labels only'],['map_proto','MAP prototypes','labels + prior']];
-const cache={};
+const METHODS=[['base_only','Base only','0 new labels'],['proto','Prototypes','your labels only'],['map_proto','MAP prototypes','your labels + prior']];
+const st={dir:'poly->mono',fold:2,k:5,seed:1,rank:'map_proto'};
+const cache={},syncs=[];
+let D=null,X=null,n=0,d=0;
+
+// shareable state in the URL hash, e.g. #d=poly-mono&f=2&k=5&s=1&r=map_proto
+function readHash(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(!h.has('d'))return false;
+  const dir=(h.get('d')||'').replace('-','->');if(DIRS.includes(dir))st.dir=dir;
+  const f=Number(h.get('f'));if(FOLDS.includes(f))st.fold=f;
+  const k=Number(h.get('k'));if(KS.includes(k))st.k=k;
+  const s=parseInt(h.get('s'),10);if(s>0&&s<1e6)st.seed=s;
+  const r=h.get('r');if(METHODS.some(m=>m[0]===r))st.rank=r;
+  return true;
+}
+function writeHash(){history.replaceState(null,'',`#d=${st.dir.replace('->','-')}&f=${st.fold}&k=${st.k}&s=${st.seed}&r=${st.rank}`)}
 
 function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
 function pick(arr,k,r){const a=arr.slice();for(let i=0;i<k;i++){const j=i+Math.floor(r()*(a.length-i));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,k)}
@@ -124,20 +284,21 @@ function auc(y,s){const o=s.map((v,i)=>[v,y[i]]).sort((a,b)=>a[0]-b[0]);let r=0,
 
 function setup(){
   const key=st.fold+'|'+st.dir;if(cache[key])return cache[key];
-  const [src,dst]=st.dir.split('->'),sT=src==='poly'?1:0,dT=1-sT;
+  const sT=st.dir.startsWith('poly')?1:0,dT=1-sT;
   const all=[...Array(n).keys()];
   const base=all.filter(i=>D.fold[i]!==st.fold&&D.type[i]===sT);
   const pool=all.filter(i=>D.fold[i]!==st.fold&&D.type[i]===dT);
   const query=all.filter(i=>D.fold[i]===st.fold&&D.type[i]===dT);
   const zb=cl2n(base,mean(base)),zn=cl2n(pool.concat(query),mean(pool));
   const mu=[0,1].map(c=>avg(base.filter(i=>D.y[i]===c).map(i=>zb.get(i))));
-  const M=D.models[st.fold+'|'+st.dir];
+  const M=D.models[key];
   const yq=query.map(i=>D.y[i]);
   const sb=query.map(i=>{const z=zn.get(i);let s=M.b;for(let j=0;j<d;j++)s+=z[j]*M.w[j];return s});
   return cache[key]={pool,query,zn,mu,yq,sb,aucBase:auc(yq,sb)};
 }
 
-function run(){
+function run(changed){
+  if(!X)return;
   const S=setup(),r=rng(st.seed*1000+st.k),k=st.k,kap=D.kappa;
   const pos=pick(S.pool.filter(i=>D.y[i]===1),k,r),neg=pick(S.pool.filter(i=>D.y[i]===0),k,r);
   const m1=avg(pos.map(i=>S.zn.get(i))),m0=avg(neg.map(i=>S.zn.get(i)));
@@ -147,40 +308,102 @@ function run(){
     map_proto:S.query.map(i=>{const z=S.zn.get(i);return sq(z,p0)-sq(z,p1)})};
   const res={base_only:S.aucBase,proto:auc(S.yq,sc.proto),map_proto:auc(S.yq,sc.map_proto)};
   render(pos,neg,S,sc,res);
+  if(changed)writeHash();
 }
 
-const thumb=(i,tag)=>{const x=-(i%D.cols)*T,y=-Math.floor(i/D.cols)*T;const cls=D.y[i]?'d':'f';
-  return `<div class="t ${cls}" style="background-position:${x}px ${y}px" title="cell ${i+1}, defect probability ${D.proba[i]}">${tag?`<i>${D.y[i]?'D':'F'}</i>`:''}</div>`};
+const TYPES=['mono','poly'];
+function thumb(i,extra){
+  const tip=`Cell ${i+1} · ${TYPES[D.type[i]]} · expert defect probability ${D.proba[i]}${extra||''}`;
+  const rows=Math.ceil(n/D.cols),x=(i%D.cols)/(D.cols-1)*100,y=Math.floor(i/D.cols)/(rows-1)*100;
+  return `<div class="t${D.y[i]?' d':''}" style="background-position:${x.toFixed(4)}% ${y.toFixed(4)}%" title="${tip}"></div>`;
+}
 function ref(method,k){const split='block_'+st.fold;const r=D.ref.find(o=>o.split===split&&o.direction===st.dir&&o.method===method&&o.k===k);return r?r.roc_auc:null}
 const pct=v=>Math.max(0,Math.min(100,(v-0.5)/0.5*100));
+const label=dir=>({'mono->poly':'Mono → poly','poly->mono':'Poly → mono'})[dir];
 
 function render(pos,neg,S,sc,res){
-  document.getElementById('sup').innerHTML=pos.map(i=>thumb(i,1)).join('')+neg.map(i=>thumb(i,1)).join('');
-  document.getElementById('seedline').textContent=`Draw #${st.seed} · ${S.pool.length} new-type cells available for labelling · ${S.query.length} test cells`;
-  document.getElementById('bars').innerHTML=METHODS.map(([m,name,sub])=>{
+  $('pos').innerHTML=pos.map(i=>thumb(i)).join('');
+  $('neg').innerHTML=neg.map(i=>thumb(i)).join('');
+  const [src,dst]=st.dir.split('->');
+  $('drawno').textContent=`Draw ${st.seed}`;
+  $('poolline').textContent=`Drawn at random from ${S.pool.length} ${dst} cells outside the test fold. The detector already knows ${src} cells.`;
+  $('bars').innerHTML=METHODS.map(([m,name,sub])=>{
     const rv=ref(m,m==='base_only'?0:st.k);
-    return `<div class="row${m===st.rank?' sel':''}"><div class="name">${name}<span>${sub}</span></div>
-    <div class="track"><div class="fill" style="width:${pct(res[m])}%"></div>${rv?`<div class="tick" style="left:calc(${pct(rv)}% - 1px)" title="average of 100 draws: ${rv.toFixed(3)}"></div>`:''}</div>
-    <div class="val">${res[m].toFixed(3)}</div></div>`}).join('');
+    return `<button type="button" class="brow" data-m="${m}" aria-pressed="${m===st.rank}" title="Rank the test cells by ${name}">
+      <span><b>${name}</b><small>${sub}</small></span>
+      <span class="track"><span class="fill" style="width:${pct(res[m])}%"></span>${rv?`<span class="tick" style="left:calc(${pct(rv)}% - 1.5px)"></span>`:''}</span>
+      <span class="val">${res[m].toFixed(3)}${rv?`<small class="mute"><br>avg ${rv.toFixed(3)}</small>`:''}</span></button>`}).join('');
   const s=sc[st.rank],order=S.query.map((i,q)=>[s[q],i]).sort((a,b)=>b[0]-a[0]).map(o=>o[1]);
-  const nd=S.yq.reduce((a,b)=>a+b,0),hit=order.slice(0,nd).filter(i=>D.y[i]).length;
+  const nd=S.yq.reduce((a,b)=>a+b,0),hit=order.slice(0,nd).filter(i=>D.y[i]).length,N=S.query.length;
   const name=METHODS.find(m=>m[0]===st.rank)[1];
-  document.getElementById('ranktitle').textContent=`Test cells ranked by ${name}, most suspicious first`;
-  document.getElementById('rankline').textContent=`The test fold has ${nd} truly defective cells (outlined, tagged D). Above the dashed line are the top ${nd}: ${hit} of them are truly defective (${Math.round(100*hit/nd)}%). Tap a method's bar to rank by it.`;
-  document.getElementById('grid').innerHTML=order.map((i,r)=>(r===nd?'<div class="cut" role="separator"></div>':'')+thumb(i,D.y[i])).join('');
-  document.querySelectorAll('#bars .row').forEach((el,j)=>el.onclick=()=>{st.rank=METHODS[j][0];run()});
+  $('ranktitle').textContent=`${N} test cells (${dst}), ranked by ${name}`;
+  $('hit').innerHTML=`${hit} <small>/ ${nd}</small>`;
+  $('hitline').textContent=`of the top ${nd} are truly defective (${Math.round(100*hit/nd)}%)`;
+  $('rnd').innerHTML=`${Math.round(nd*nd/N)} <small>/ ${nd}</small>`;
+  $('grid').setAttribute('aria-label',`${N} test cells ranked by ${name}; ${hit} of the top ${nd} are truly defective`);
+  $('grid').innerHTML=order.map((i,r)=>(r===nd?`<div class="cut" role="separator"><span>top ${nd} above, the rest below</span></div>`:'')+thumb(i,` · rank ${r+1}`)).join('');
 }
 
-function seg(id,vals,keyName,label){const el=document.getElementById(id);
-  el.innerHTML=vals.map(v=>`<button type="button" data-v="${v}" aria-pressed="${st[keyName]===v}">${label(v)}</button>`).join('');
-  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=vals.find(x=>String(x)===b.dataset.v);st[keyName]=v;
-    el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));run()}}
-seg('dir',DIRS,'dir',v=>v.replace('->',' → '));
-seg('fold',FOLDS,'fold',v=>String(v));
-seg('k',KS,'k',v=>String(v));
-document.getElementById('draw').onclick=()=>{st.seed++;run()};
-document.getElementById('bars').style.cursor='pointer';
-run();
+function group(id,vals,key,text){
+  const el=$(id);el.setAttribute('role','radiogroup');
+  el.innerHTML=vals.map(v=>`<button type="button" role="radio" data-v="${v}">${text(v)}</button>`).join('');
+  const btns=[...el.children];
+  const sync=()=>btns.forEach(b=>{const on=b.dataset.v===String(st[key]);b.setAttribute('aria-checked',on);b.tabIndex=on?0:-1});
+  const set=b=>{const v=vals.find(x=>String(x)===b.dataset.v);if(st[key]===v)return;st[key]=v;syncAll();run(true)};
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(b)set(b)});
+  el.addEventListener('keydown',e=>{
+    const i=btns.indexOf(document.activeElement);if(i<0)return;
+    const j={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:btns.length-1}[e.key];
+    if(j===undefined)return;e.preventDefault();const b=btns[(j+btns.length)%btns.length];b.focus();set(b)});
+  syncs.push(sync);
+}
+const syncAll=()=>syncs.forEach(f=>f());
+
+// size the ranked thumbnails so whole columns fill the grid's width exactly
+const gridEl=$('grid');
+const fit=new ResizeObserver(()=>{const W=gridEl.clientWidth,gap=4,want=innerWidth<600?36:44;if(!W)return;
+  const c=Math.max(1,Math.floor((W+gap)/(want+gap)));gridEl.style.setProperty('--c',c)});
+fit.observe(gridEl);
+
+group('dir',DIRS,'dir',label);
+group('fold',FOLDS,'fold',String);
+group('k',KS,'k',String);
+group('rank',METHODS.map(m=>m[0]),'rank',m=>({base_only:'Base only',proto:'Prototypes',map_proto:'MAP'})[m]);
+readHash();syncAll();
+
+const redraw=()=>{if(!X)return;st.seed++;run(true)};
+$('draw').addEventListener('click',redraw);
+$('bars').addEventListener('click',e=>{const b=e.target.closest('.brow');if(!b)return;st.rank=b.dataset.m;syncAll();run(true)});
+document.addEventListener('keydown',e=>{if((e.key==='r'||e.key==='R')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();redraw()}});
+addEventListener('hashchange',()=>{if(readHash()){syncAll();run(false)}});
+
+async function bytes(url,expect,onp){
+  const r=await fetch(url);if(!r.ok)throw new Error(`${url}: HTTP ${r.status}`);
+  if(!r.body){const b=new Uint8Array(await r.arrayBuffer());onp(b.length,b.length);return b}
+  const rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;onp(got,expect)}
+  const out=new Uint8Array(got);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out;
+}
+const mb=v=>(v/1e6).toFixed(1);
+async function boot(){
+  $('load').hidden=false;$('app').hidden=true;$('loadmsg').textContent='Loading the image features…';
+  try{
+    D=await (await fetch(DATA_URL)).json();n=D.n;d=D.d;
+    const raw=await bytes(D.files.feats,n*d,(got,tot)=>{$('pbar').style.width=Math.min(100,100*got/tot)+'%';$('loadsub').textContent=`${mb(got)} of ${mb(tot)} MB`});
+    if(raw.length!==n*d)throw new Error('feature file has the wrong size');
+    const q=new Int8Array(raw.buffer,raw.byteOffset,raw.length);
+    X=new Float32Array(n*d);for(let i=0;i<n*d;i++)X[i]=q[i]*D.scale[i%d];
+    $('load').hidden=true;$('app').hidden=false;$('draw').disabled=false;
+    run(false);
+  }catch(err){
+    $('loadmsg').textContent='The demo data could not be loaded.';
+    $('loadsub').innerHTML='';
+    const b=document.createElement('button');b.className='go';b.type='button';b.textContent='Try again';b.style.marginTop='8px';b.onclick=boot;
+    const m=document.createElement('div');m.className='small';m.style.marginTop='8px';m.textContent=String(err.message||err);
+    $('loadsub').append(b,m);
+  }
+}
+boot();
 }
 </script>
 </body>
