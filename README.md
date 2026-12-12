@@ -22,9 +22,16 @@ Citations:
 
 ## Method
 
-TODO
+### Data split (`src/data.py`, `splits/`)
 
-- Split: contiguous blocks by file order, as an approximation of a split by module (module IDs are not provided). A random split is also reported to measure leakage.
+ELPV has no module IDs, but files are stored module by module: the cell type changes only in runs of 60, 300, 180, 360, 714, 530, 72, 180, 48 and 180 cells. Cells of one module share wafer type, lighting and camera set-up, so letting one module's cells land in both train and test would inflate test scores (data leakage).
+
+- The file order is cut into **blocks of about one module** (60 cells; never crossing a mono/poly boundary; leftovers under 30 cells merge into the previous block). This gives **44 blocks, the same number of modules the dataset authors report**.
+- Blocks are dealt into **5 folds** with scikit-learn's `StratifiedGroupKFold` (group = block, strata = defective × cell type). Out of 1,000 random fold assignments the most balanced one is kept (seed 5; the choice uses only labels and cell types, never model results). Fold defect rates range from 0.288 to 0.346 (overall 0.313), mono shares from 0.375 to 0.465 (overall 0.409).
+- For test fold *k*: fold *k* = test, fold *k*+1 = validation, the other three = train (≈60/20/20). All reported block-split results rotate *k* over 0–4 (5-fold cross-validation).
+- A cell-level **random split** (stratified by label and type) is kept only to measure how much leakage would inflate the scores.
+
+TODO
 - Baseline: texture features (LBP/HOG) with logistic regression or SVM.
 - Full-data model: fine-tuned ImageNet-pretrained ResNet-18.
 - Few-shot: prototype (nearest class mean) classifier on pretrained features, and few-shot fine-tuning, over repeated random K-shot draws.
@@ -52,6 +59,12 @@ TODO
    git -C data/raw/elpv-dataset checkout 9fbc5dab1232d19c65aa2d541eefd08b7683157d
    ```
    Images: `data/raw/elpv-dataset/src/elpv_dataset/data/images/`, labels: `.../data/labels.csv`.
+
+3. Build the splits and run the tests (from the project root):
+   ```
+   ~/venvs/pv-fewshot/bin/python -m src.make_splits
+   ~/venvs/pv-fewshot/bin/python -m pytest
+   ```
 
 TODO: training and evaluation commands.
 
