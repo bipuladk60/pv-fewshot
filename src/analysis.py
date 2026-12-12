@@ -191,8 +191,50 @@ def plot_leakage(main: pd.DataFrame) -> None:
     plt.close(fig)
 
 
+def plot_cross_type() -> None:
+    """New-cell-type transfer with DINOv2 features: few-shot on the new type vs transferring the old one."""
+    path = M / "cross_type_summary.csv"
+    if not path.exists():
+        return
+    s = pd.read_csv(path)
+    series = [  # (features, method, label, colour, marker)
+        ("imagenet", "brightness", "Brightness only (K new labels)", C1, "o"),
+        ("dinov2_vitb14", "proto", "DINOv2 prototypes (K new labels only)", C2, "s"),
+        ("dinov2_vitb14", "map_proto", "DINOv2 MAP prototypes (prior from old type)", C3, "D"),
+        ("dinov2_vitb14", "map_logreg_lam0.1", "DINOv2 MAP classifier (old-type classifier as prior)", C4, "^"),
+    ]
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.4), sharey=True)
+    for ax, direction, title in zip(axes, ["poly->mono", "mono->poly"],
+                                    ["Learn on poly, adapt to mono", "Learn on mono, adapt to poly"]):
+        d = s[s.direction == direction]
+        for f, m, label, c, mk in series:
+            r = d[(d.features == f) & (d.method == m)].sort_values("k")
+            ax.errorbar(r.k, r.roc_auc_mean, yerr=r.roc_auc_fold_std, color=c, marker=mk, ms=6, lw=2,
+                        capsize=3, elinewidth=1, label=label)
+        z = d[(d.features == "dinov2_vitb14") & (d.method == "base_only")].roc_auc_mean.iloc[0]
+        ax.axhline(z, color=GRAY, ls="--", lw=1)
+        ax.text(1.0, z - 0.022, f"old-type classifier, 0 new labels: {z:.3f}", fontsize=7.5, color=TEXT)
+        ax.set_xscale("log")
+        ax.set_xticks([1, 2, 5, 10, 20])
+        ax.set_xticklabels(["1", "2", "5", "10", "20"])
+        ax.set_xlabel("Labelled cells per class of the new type (K)", fontsize=9, color=TEXT)
+        ax.set_title(title, fontsize=9.5, color=TEXT, loc="left")
+        style(ax)
+    axes[0].set_ylabel("Test ROC AUC on the new type", fontsize=9, color=TEXT)
+    axes[0].set_ylim(0.55, 1.0)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, fontsize=7.5, frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.5, 0.04))
+    fig.suptitle("New cell type with few labels: ROC AUC by method (DINOv2 ViT-B features)", fontsize=10, color=TEXT)
+    fig.text(0.01, 0.005, "Mean over 5 module-level folds, 100 paired episodes each; bars = std across folds.",
+             fontsize=7, color=TEXT)
+    fig.tight_layout(rect=(0, 0.16, 1, 0.95))
+    fig.savefig(FIG / "cross_type_dinov2.png", dpi=150)
+    plt.close(fig)
+
+
 def main() -> None:
     FIG.mkdir(parents=True, exist_ok=True)
+    plot_cross_type()
     main_t = main_table()
     main_t.to_csv(M / "main_results.csv", index=False)
     fst = fewshot_table()
