@@ -1,0 +1,15 @@
+setting,shot,method,acc,ci95,paper_pt_map_wrn
+balanced,1,cl2n_ncm,68.47,0.22,
+balanced,1,ncm,70.09,0.22,
+balanced,1,pt_map,82.47,0.25,87.69
+balanced,1,pt_ncm,69.35,0.22,
+balanced,5,cl2n_ncm,82.9,0.16,
+balanced,5,ncm,83.71,0.16,
+balanced,5,pt_map,87.54,0.16,90.68
+balanced,5,pt_ncm,83.88,0.16,
+imbalanced,1,pt_map,64.17,0.25,
+imbalanced,1,pt_map_oracle_counts,85.04,0.23,
+imbalanced,1,pt_ncm,69.65,0.25,
+imbalanced,5,pt_map,69.04,0.2,
+imbalanced,5,pt_map_oracle_counts,89.16,0.15,
+imbalanced,5,pt_ncm,83.76,0.17,
