@@ -174,7 +174,7 @@ What this shows:
 - **No hyperparameter search for the CNN.** Fine-tuning settings were fixed in advance and not tuned per fold; better settings may exist.
 - **Few-shot fine-tuning used 10 episodes per fold** (frozen methods used 200), so its curve is noisier, and it was not run for K = 1, 2.
 - **Few-shot support sets come from the same dataset** (same labs, cameras, and module types); this is not a test on a new factory or camera.
-- **The brightness-removed variant** was run for full fine-tuning only. The matching linear-probe and few-shot runs were stopped (the machine ran out of memory) and are not reported.
+- **The brightness-removed variant** was run for full fine-tuning and the linear probe (ResNet-18: 0.812 vs 0.818 with brightness), but not for the few-shot experiments.
 - **The new-cell-type setting has only two types** (mono, poly), so "base" is one class pair, not many classes as in benchmark few-shot learning. A dataset with many defect types (PVEL-AD, access requested) is needed for that.
 - **Self-supervised pretraining used only ~2,000 images** and one recipe (SimCLR, 100 epochs); a longer or different recipe might do better.
 
