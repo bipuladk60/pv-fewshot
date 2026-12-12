@@ -34,3 +34,13 @@ Dates are real (US Central time). Code changes are in the git history and pull r
   - Self-supervised pretraining on EL images, to replace ImageNet features.
   - Hierarchical bootstrap tests, so that "A beats B" is checked against fold and episode luck.
 - **Better data.** Requested access to **PVEL-AD** (36,543 EL images, 12 defect types, some with fewer than 10 examples). Its rare defect types are a natural few-shot problem. A signed request form was sent from the university email; waiting for approval.
+
+## 2026-12-12 (later): results of the redesign
+
+- **New-cell-type experiment** run in both directions on 5 folds with paired episodes and bootstrap significance tests.
+- **MAP prior works** (the lab's core idea): borrowing class means from the known cell type raises AUC by up to +0.12 to +0.14 at K = 1, and the gain shrinks as K grows, as theory predicts.
+- **Foundation models change the picture.** DINOv2 and CLIP were added after explicit approval (weights loaded via timm/open_clip, no downloaded code executed). Frozen DINOv2 ViT-B + a linear classifier (0.888) beats the fine-tuned ResNet-18 (0.850). With these features, a classifier trained on the *other* cell type with zero new labels (0.905 / 0.820) beats every method that learns only from K new labels.
+- **New method added after seeing that result:** MAP logistic regression with the transferred classifier as the prior. It adds a small, significant gain for mono → poly only.
+- **Negative and mixed results kept:** the triplet head hurts on ResNet-18 features but helps on CLIP and on DINOv2 (poly → mono) at K = 1–2. An early summary said it hurt everywhere; checking the full table caught the mistake before it was published. Median prototypes do not help. SimCLR on ~2,000 own images is worse than ImageNet features.
+- **Note on order:** MAP logistic regression was designed after the DINOv2 base-only result was seen. Its prior strength was fixed beforehand (λ = 1) with a 10x sensitivity check on each side, and all three settings are reported.
+
