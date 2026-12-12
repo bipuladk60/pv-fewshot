@@ -39,7 +39,21 @@ TODO
 
 ## How to run
 
-TODO
+1. Create the environment (Linux or WSL2 Ubuntu 24.04, Python 3.12; an NVIDIA GPU is optional but used if present):
+   ```
+   python3 -m venv ~/venvs/pv-fewshot
+   ~/venvs/pv-fewshot/bin/pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cu130
+   ~/venvs/pv-fewshot/bin/pip install pandas scikit-learn scikit-image matplotlib jupyterlab ipykernel
+   ```
+   On Windows this project is run through WSL2, because Windows Smart App Control blocks some of scikit-learn's compiled files.
+2. Download the dataset (version used: commit `9fbc5dab1232d19c65aa2d541eefd08b7683157d`):
+   ```
+   git clone https://github.com/zae-bayern/elpv-dataset.git data/raw/elpv-dataset
+   git -C data/raw/elpv-dataset checkout 9fbc5dab1232d19c65aa2d541eefd08b7683157d
+   ```
+   Images: `data/raw/elpv-dataset/src/elpv_dataset/data/images/`, labels: `.../data/labels.csv`.
+
+TODO: training and evaluation commands.
 
 ## Repository layout
 
