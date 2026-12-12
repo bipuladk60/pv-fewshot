@@ -215,6 +215,8 @@ To check that our implementation of the lab's ideas is correct, we reproduced **
 
 ### Interactive demo (`demo/`)
 
+Live page: https://bipuladk60.github.io/pv-fewshot-demo/ (built from this folder and published from the public repo `bipuladk60/pv-fewshot-demo`; the page asks search engines not to list it).
+
 `python -m demo.build_demo` writes one self-contained page, `demo/build/index.html`, that runs the new-cell-type experiment of section 5 live in the browser with the real DINOv2 features. You pick a test fold, a direction and K, draw K labelled cells, and see the ROC AUC of the base-type classifier, prototypes and MAP prototypes, plus the test cells ranked by suspicion. The page reimplements the same steps in JavaScript. Features are stored at 8-bit precision, which changes the base-only AUC by at most 0.0003 (checked by the build script). Red ticks show the 100-episode averages, so a lucky single draw is not mistaken for the typical result. The page embeds ELPV thumbnails, so it carries the dataset's CC BY-NC-SA 4.0 licence.
 
 ## Limitations

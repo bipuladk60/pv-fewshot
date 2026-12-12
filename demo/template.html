@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>New cell type demo</title>
+<title>Few-shot solar-cell defect detection: demo</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Interactive demo: few-shot detection of defective solar cells in electroluminescence images when moving to a new cell type.">
+<meta name="author" content="Bipul Adhikari">
 <meta name="claude:search" content="An interactive demo of few-shot solar-cell defect detection on electroluminescence images. Pick a test fold, a direction between monocrystalline and polycrystalline cells and a number of labelled examples, draw a random support set and watch three methods' ROC AUC and the ranked test cells update live. Dark, darkroom-style page with cell thumbnails and simple bars.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
@@ -95,6 +98,7 @@ a{color:var(--fun)}
 <footer class="band"><div class="wrap">
 <p class="small">Features are frozen DINOv2 ViT-B/14 embeddings, stored at 8-bit precision. This changes the base-only AUC by at most 0.0003 (checked by the build script). Folds are groups of 60 cells (one module), so test cells never share a module with training cells. Single draws vary a lot; the red ticks show the averages.</p>
 <p class="small">Images: ELPV dataset, Buerhop-Lutz et al. (2018) and Deitsch et al. (2019, 2021), licensed <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. This demo is non-commercial and shared under the same licence.</p>
+<p class="small">Bipul Adhikari, University of Southern Mississippi. Pilot project, December 2026.</p>
 </div></footer>
 
 <script>
