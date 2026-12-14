@@ -27,3 +27,6 @@ results/metrics/*_log.txt
 # Built demo page (regenerate with python -m demo.build_demo)
 demo/build/
 results/metrics/*_stdout.txt
+
+# Personal study notes (kept locally, not published)
+docs/paper-notes/
